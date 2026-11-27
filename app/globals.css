@@ -730,27 +730,6 @@ button {
     width: 112px;
   }
 
-  .map-pin--thailand .map-pin__label {
-    top: calc(100% + 1px);
-    bottom: auto;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-
-  .map-pin--vietnam .map-pin__label {
-    top: auto;
-    bottom: calc(100% + 5px);
-    left: 50%;
-    transform: translateX(-50%);
-  }
-
-  .map-pin--exhibition .map-pin__label {
-    top: 50%;
-    right: calc(100% + 5px);
-    left: auto;
-    transform: translateY(-50%);
-  }
-
   .map-pin__flag {
     width: 20px;
     height: 20px;

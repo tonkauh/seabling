@@ -2,54 +2,42 @@
 
 import { useEffect, useState } from "react";
 import AseanMap from "@/components/AseanMap";
-import ZoneDrawer from "@/components/ZoneDrawer";
-import { venueZones } from "@/data/venueZones";
+import MapNodeDrawer from "@/components/MapNodeDrawer";
+import { SEABLING_MAP_NODES } from "@/data/seablingMapNodes";
 
 export default function Home() {
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
-  const [registeredWorkshopIds, setRegisteredWorkshopIds] = useState<string[]>(
-    [],
-  );
-  const selectedZone =
-    venueZones.find((zone) => zone.id === selectedZoneId) ?? null;
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const selectedNode =
+    SEABLING_MAP_NODES.find((node) => node.id === selectedNodeId) ?? null;
 
   useEffect(() => {
-    if (!selectedZone) return;
+    if (!selectedNode) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setSelectedZoneId(null);
+      if (event.key === "Escape") setSelectedNodeId(null);
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedZone]);
-
-  function toggleRegistration(workshopId: string) {
-    setRegisteredWorkshopIds((registeredIds) =>
-      registeredIds.includes(workshopId)
-        ? registeredIds.filter((id) => id !== workshopId)
-        : [...registeredIds, workshopId],
-    );
-  }
+  }, [selectedNode]);
 
   return (
     <main className="seabling-map relative h-dvh w-full overflow-hidden">
       <AseanMap
-        zones={venueZones}
-        selectedZoneId={selectedZoneId}
-        onZoneSelect={setSelectedZoneId}
+        selectedNodeId={selectedNodeId}
+        onNodeSelect={setSelectedNodeId}
       />
 
-      <header className="map-brand" aria-label="SEABLING Cultural Atlas">
+      <header className="map-brand" aria-label="SEABLING 2027 Event Map">
         <span className="map-brand__mark" aria-hidden="true">
           S
         </span>
         <span className="map-brand__copy">
           <strong>SEABLING</strong>
-          <span>CULTURAL ATLAS</span>
+          <span>EVENT MAP</span>
         </span>
         <span className="map-brand__divider" aria-hidden="true" />
-        <span className="map-brand__edition">FIVE CULTURAL STOPS</span>
+        <span className="map-brand__edition">SIX EVENT AREAS</span>
       </header>
 
       <div className="map-caption">
@@ -61,12 +49,10 @@ export default function Home() {
         <span>SCROLL TO ZOOM</span>
       </div>
 
-      {selectedZone && (
-        <ZoneDrawer
-          zone={selectedZone}
-          registeredWorkshopIds={registeredWorkshopIds}
-          onClose={() => setSelectedZoneId(null)}
-          onToggleRegistration={toggleRegistration}
+      {selectedNode && (
+        <MapNodeDrawer
+          node={selectedNode}
+          onClose={() => setSelectedNodeId(null)}
         />
       )}
     </main>

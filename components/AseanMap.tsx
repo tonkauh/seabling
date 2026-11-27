@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -12,70 +11,21 @@ import type {
   PointerEvent as ReactPointerEvent,
   WheelEvent as ReactWheelEvent,
 } from "react";
-import type { VenueZone } from "@/data/venueZones";
+import {
+  SEABLING_MAP_NODES,
+  type SeablingMapNode,
+} from "@/data/seablingMapNodes";
 import MapControls from "@/components/MapControls";
 
-const MAP_URL = "/images/venue-map.svg";
+const MAP_URL = "/models/Untitled-4.svg";
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 5;
 
 type ViewBox = { x: number; y: number; width: number; height: number };
 type Point = { x: number; y: number };
-type SvgPath = {
-  d: string;
-  fill: string | null;
-  stroke: string | null;
-  strokeWidth: string | null;
-  strokeMiterlimit: string | null;
-};
-type SvgArtwork = { viewBox: ViewBox; paths: SvgPath[] };
 type Camera = { zoom: number; centerX: number; centerY: number };
 
-function readSvgArtwork(source: string): SvgArtwork {
-  const document = new DOMParser().parseFromString(source, "image/svg+xml");
-  const root = document.documentElement;
-  const viewBoxValues = root
-    .getAttribute("viewBox")
-    ?.trim()
-    .split(/[\s,]+/)
-    .map(Number);
-
-  if (
-    root.localName !== "svg" ||
-    document.querySelector("parsererror") ||
-    !viewBoxValues ||
-    viewBoxValues.length !== 4 ||
-    !viewBoxValues.every(Number.isFinite) ||
-    viewBoxValues[2] <= 0 ||
-    viewBoxValues[3] <= 0
-  ) {
-    throw new Error("The map SVG is invalid or has no usable viewBox.");
-  }
-
-  const paths = Array.from(root.querySelectorAll("path"))
-    .map((path) => ({
-      d: path.getAttribute("d") ?? "",
-      fill: path.getAttribute("fill"),
-      stroke: path.getAttribute("stroke"),
-      strokeWidth: path.getAttribute("stroke-width"),
-      strokeMiterlimit: path.getAttribute("stroke-miterlimit"),
-    }))
-    .filter((path) => path.d.length > 0);
-
-  if (paths.length === 0) {
-    throw new Error("The map SVG does not contain any vector paths.");
-  }
-
-  return {
-    viewBox: {
-      x: viewBoxValues[0],
-      y: viewBoxValues[1],
-      width: viewBoxValues[2],
-      height: viewBoxValues[3],
-    },
-    paths,
-  };
-}
+const MAP_VIEWBOX: ViewBox = { x: 0, y: 0, width: 2400, height: 1792 };
 
 function clampCamera(camera: Camera, base: ViewBox, map: ViewBox): Camera {
   const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, camera.zoom));
@@ -108,40 +58,16 @@ function getCameraViewBox(camera: Camera, base: ViewBox, map: ViewBox): ViewBox 
   };
 }
 
-const VectorPaths = memo(function VectorPaths({
-  artwork,
-}: {
-  artwork: SvgArtwork;
-}) {
-  return (
-    <>
-      {artwork.paths.map((path, index) => (
-        <path
-          key={index}
-          d={path.d}
-          fill={path.fill ?? "none"}
-          stroke={path.stroke ?? "none"}
-          strokeWidth={path.strokeWidth ?? undefined}
-          strokeMiterlimit={path.strokeMiterlimit ?? undefined}
-          vectorEffect="non-scaling-stroke"
-          shapeRendering="geometricPrecision"
-          textRendering="optimizeLegibility"
-        />
-      ))}
-    </>
-  );
-});
-
-function getPinPosition(zone: VenueZone, map: ViewBox) {
+function getPinPosition(node: SeablingMapNode, map: ViewBox) {
   return {
-    x: map.x + (zone.position.left / 100) * map.width,
-    y: map.y + (zone.position.top / 100) * map.height,
+    x: map.x + (node.x / 100) * map.width,
+    y: map.y + (node.y / 100) * map.height,
   };
 }
 
-function ZonePin({
+function MapNodePin({
   buttonRef,
-  zone,
+  node,
   number,
   selected,
   onSelect,
@@ -151,7 +77,7 @@ function ZonePin({
   zoom,
 }: {
   buttonRef: (element: HTMLButtonElement | null) => void;
-  zone: VenueZone;
+  node: SeablingMapNode;
   number: string;
   selected: boolean;
   onSelect: () => void;
@@ -167,7 +93,7 @@ function ZonePin({
     <button
       ref={buttonRef}
       type="button"
-      className={`map-pin map-pin--${zone.labelPlacement} map-pin--${zone.id}${selected ? " map-pin--selected" : ""}`}
+      className={`map-pin map-pin--top${selected ? " map-pin--selected" : ""}`}
       style={{
         left: `${x}px`,
         top: `${y}px`,
@@ -175,7 +101,7 @@ function ZonePin({
         transformOrigin: "center",
       }}
       onClick={onSelect}
-      aria-label={`Explore ${zone.zoneName}, ${zone.countryName}`}
+      aria-label={`Explore ${node.label}`}
       aria-pressed={selected}
     >
       <span className="map-pin__marker" aria-hidden="true">
@@ -187,11 +113,11 @@ function ZonePin({
       </span>
       <span className="map-pin__label">
         <span className="map-pin__flag" aria-hidden="true">
-          {zone.flag}
+          ✦
         </span>
         <span className="map-pin__label-copy">
-          <strong>{zone.zoneName}</strong>
-          <span>Explore zone</span>
+          <strong>{node.label}</strong>
+          <span>Explore area</span>
         </span>
       </span>
     </button>
@@ -199,13 +125,11 @@ function ZonePin({
 }
 
 export default function AseanMap({
-  zones,
-  selectedZoneId,
-  onZoneSelect,
+  selectedNodeId,
+  onNodeSelect,
 }: {
-  zones: VenueZone[];
-  selectedZoneId: string | null;
-  onZoneSelect: (zoneId: string) => void;
+  selectedNodeId: string | null;
+  onNodeSelect: (nodeId: string) => void;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const cameraLayerRef = useRef<HTMLDivElement>(null);
@@ -213,8 +137,8 @@ export default function AseanMap({
   const pinElementsRef = useRef(new Map<string, HTMLButtonElement>());
   const pointerPositions = useRef(new Map<number, Point>());
   const interactivePointers = useRef(new Set<number>());
-  const [artwork, setArtwork] = useState<SvgArtwork | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [mapLoaded, setMapLoaded] = useState(false);
   const [viewportSize, setViewportSize] = useState<Point>({ x: 0, y: 0 });
   const cameraRef = useRef<Camera>({
     zoom: MIN_ZOOM,
@@ -225,29 +149,6 @@ export default function AseanMap({
   const cameraFrameRef = useRef<number | null>(null);
   const cameraRenderPreviewRef = useRef(false);
   const zoomCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadMap() {
-      try {
-        const response = await fetch(MAP_URL, { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error(`Could not load map artwork (${response.status}).`);
-        }
-        setArtwork(readSvgArtwork(await response.text()));
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        console.error("Could not load the venue map SVG.", error);
-        setLoadError(
-          error instanceof Error ? error.message : "Could not load the map SVG.",
-        );
-      }
-    }
-
-    void loadMap();
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -265,9 +166,7 @@ export default function AseanMap({
   }, []);
 
   const baseViewBox = useMemo((): ViewBox => {
-    if (!artwork) return { x: 0, y: 0, width: 2400, height: 1792 };
-
-    const { viewBox } = artwork;
+    const viewBox = MAP_VIEWBOX;
     if (viewportSize.x <= 0 || viewportSize.y <= 0) return viewBox;
 
     const viewportAspect = viewportSize.x / viewportSize.y;
@@ -289,18 +188,9 @@ export default function AseanMap({
       width,
       height: viewBox.height,
     };
-  }, [artwork, viewportSize.x, viewportSize.y]);
+  }, [viewportSize.x, viewportSize.y]);
 
-  const map = useMemo(
-    () =>
-      artwork?.viewBox ?? {
-        x: 0,
-        y: 0,
-        width: 2400,
-        height: 1792,
-      },
-    [artwork],
-  );
+  const map = MAP_VIEWBOX;
   const mapViewBox = getCameraViewBox(
     cameraRef.current,
     baseViewBox,
@@ -309,12 +199,7 @@ export default function AseanMap({
 
   const renderCamera = useCallback(
     (nextCamera: Camera) => {
-      const currentMap = artwork?.viewBox ?? {
-        x: 0,
-        y: 0,
-        width: 2400,
-        height: 1792,
-      };
+      const currentMap = MAP_VIEWBOX;
       const viewBox = getCameraViewBox(nextCamera, baseViewBox, currentMap);
 
       // Mutate SVG and pins directly so camera frames never reconcile the React tree.
@@ -326,11 +211,11 @@ export default function AseanMap({
       );
 
       if (viewportSize.x <= 0 || viewportSize.y <= 0) return;
-      zones.forEach((zone) => {
-        const element = pinElementsRef.current.get(zone.id);
+      SEABLING_MAP_NODES.forEach((node) => {
+        const element = pinElementsRef.current.get(node.id);
         if (!element) return;
 
-        const position = getPinPosition(zone, currentMap);
+        const position = getPinPosition(node, currentMap);
         const x = ((position.x - viewBox.x) / viewBox.width) * viewportSize.x;
         const y = ((position.y - viewBox.y) / viewBox.height) * viewportSize.y;
         element.style.left = `${x}px`;
@@ -338,7 +223,7 @@ export default function AseanMap({
         element.style.transform = `translate3d(-50%, -50%, 0) scale(${nextCamera.zoom})`;
       });
     },
-    [artwork, baseViewBox, viewportSize.x, viewportSize.y, zones],
+    [baseViewBox, viewportSize.x, viewportSize.y],
   );
 
   const renderZoomPreview = useCallback(
@@ -347,12 +232,7 @@ export default function AseanMap({
         return;
       }
 
-      const currentMap = artwork?.viewBox ?? {
-        x: 0,
-        y: 0,
-        width: 2400,
-        height: 1792,
-      };
+      const currentMap = MAP_VIEWBOX;
       const committedViewBox = getCameraViewBox(
         committedCameraRef.current,
         baseViewBox,
@@ -375,7 +255,7 @@ export default function AseanMap({
       cameraLayerRef.current.style.transform =
         `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale})`;
     },
-    [artwork, baseViewBox, viewportSize.x, viewportSize.y],
+    [baseViewBox, viewportSize.x, viewportSize.y],
   );
 
   const scheduleCameraRender = useCallback((preview = false) => {
@@ -414,18 +294,6 @@ export default function AseanMap({
   );
 
   useEffect(() => {
-    if (!artwork) return;
-    if (cameraRef.current.zoom === MIN_ZOOM) {
-      cameraRef.current = {
-        ...cameraRef.current,
-        centerX: artwork.viewBox.x + artwork.viewBox.width / 2,
-        centerY: artwork.viewBox.y + artwork.viewBox.height / 2,
-      };
-    }
-    renderCamera(cameraRef.current);
-  }, [artwork, renderCamera]);
-
-  useEffect(() => {
     cameraRef.current = clampCamera(
       cameraRef.current,
       baseViewBox,
@@ -452,7 +320,7 @@ export default function AseanMap({
         const bounded = clampCamera(
           current,
           baseViewBox,
-          artwork?.viewBox ?? { x: 0, y: 0, width: 2400, height: 1792 },
+          MAP_VIEWBOX,
         );
         const zoom = Math.min(
           MAX_ZOOM,
@@ -462,14 +330,14 @@ export default function AseanMap({
           return clampCamera(
             { ...bounded, zoom },
             baseViewBox,
-            artwork?.viewBox ?? { x: 0, y: 0, width: 2400, height: 1792 },
+            MAP_VIEWBOX,
           );
         }
 
         const currentViewBox = getCameraViewBox(
           bounded,
           baseViewBox,
-          artwork?.viewBox ?? { x: 0, y: 0, width: 2400, height: 1792 },
+          MAP_VIEWBOX,
         );
         const mapX =
           currentViewBox.x +
@@ -486,11 +354,11 @@ export default function AseanMap({
             centerY: mapY + (bounded.centerY - mapY) * ratio,
           },
           baseViewBox,
-          artwork?.viewBox ?? { x: 0, y: 0, width: 2400, height: 1792 },
+          MAP_VIEWBOX,
         );
       }, preview);
     },
-    [artwork, baseViewBox, updateCamera, viewportSize.x, viewportSize.y],
+    [baseViewBox, updateCamera, viewportSize.x, viewportSize.y],
   );
 
   const handleWheel = useCallback(
@@ -532,12 +400,7 @@ export default function AseanMap({
       pointerPositions.current.set(event.pointerId, current);
       const pointers = Array.from(pointerPositions.current.values());
       const bounds = event.currentTarget.getBoundingClientRect();
-      const mapBounds = artwork?.viewBox ?? {
-        x: 0,
-        y: 0,
-        width: 2400,
-        height: 1792,
-      };
+      const mapBounds = MAP_VIEWBOX;
 
       if (pointers.length >= 2) {
         const [first, second] = pointers;
@@ -622,7 +485,6 @@ export default function AseanMap({
       });
     },
     [
-      artwork,
       baseViewBox,
       updateCamera,
       viewportSize.x,
@@ -642,12 +504,7 @@ export default function AseanMap({
   );
 
   const resetCamera = useCallback(() => {
-    const map = artwork?.viewBox ?? {
-      x: 0,
-      y: 0,
-      width: 2400,
-      height: 1792,
-    };
+    const map = MAP_VIEWBOX;
     cameraRef.current = {
       zoom: MIN_ZOOM,
       centerX: map.x + map.width / 2,
@@ -658,62 +515,73 @@ export default function AseanMap({
       zoomCommitTimerRef.current = null;
     }
     scheduleCameraRender();
-  }, [artwork, scheduleCameraRender]);
+  }, [scheduleCameraRender]);
 
   return (
-    <section className="map-stage" aria-label="Interactive SEABLING venue map">
+    <section className="map-stage" aria-label="Interactive SEABLING event map">
       <div
         ref={viewportRef}
         className="map-vector-viewport"
         role="region"
-        aria-label="Pan and zoom the SEABLING vector venue map"
+        aria-label="Pan and zoom the SEABLING event map"
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       >
-        {artwork ? (
-          <div ref={cameraLayerRef} className="map-camera-layer">
-            <svg
-              ref={svgRef}
-              className="map-vector-art"
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox={`${mapViewBox.x} ${mapViewBox.y} ${mapViewBox.width} ${mapViewBox.height}`}
+        <div ref={cameraLayerRef} className="map-camera-layer">
+          <svg
+            ref={svgRef}
+            className="map-vector-art"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox={`${mapViewBox.x} ${mapViewBox.y} ${mapViewBox.width} ${mapViewBox.height}`}
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="Illustrated 2.5D site plan of the SEABLING festival grounds"
+          >
+            <image
+              href={MAP_URL}
+              x={map.x}
+              y={map.y}
+              width={map.width}
+              height={map.height}
               preserveAspectRatio="none"
-              shapeRendering="geometricPrecision"
-              textRendering="optimizeLegibility"
-              role="img"
-              aria-label="Vector site plan of the SEABLING festival grounds"
-            >
-              <VectorPaths artwork={artwork} />
-            </svg>
-            {viewportSize.x > 0 &&
-              viewportSize.y > 0 &&
-              zones.map((zone, index) => (
-                <ZonePin
-                  key={zone.id}
-                  buttonRef={(element) => {
-                    if (element) pinElementsRef.current.set(zone.id, element);
-                    else pinElementsRef.current.delete(zone.id);
-                  }}
-                  zone={zone}
-                  number={String(index + 1).padStart(2, "0")}
-                  selected={selectedZoneId === zone.id}
-                  onSelect={() => onZoneSelect(zone.id)}
-                  position={getPinPosition(zone, map)}
-                  viewBox={mapViewBox}
-                  viewportSize={viewportSize}
-                  zoom={cameraRef.current.zoom}
-                />
-              ))}
-          </div>
-        ) : (
+              onLoad={() => {
+                setMapLoaded(true);
+                setLoadError(null);
+              }}
+              onError={() => {
+                setLoadError("Could not load the venue map SVG.");
+              }}
+            />
+          </svg>
+          {viewportSize.x > 0 &&
+            viewportSize.y > 0 &&
+            SEABLING_MAP_NODES.map((node, index) => (
+              <MapNodePin
+                key={node.id}
+                buttonRef={(element) => {
+                  if (element) pinElementsRef.current.set(node.id, element);
+                  else pinElementsRef.current.delete(node.id);
+                }}
+                node={node}
+                number={String(index + 1).padStart(2, "0")}
+                selected={selectedNodeId === node.id}
+                onSelect={() => onNodeSelect(node.id)}
+                position={getPinPosition(node, map)}
+                viewBox={mapViewBox}
+                viewportSize={viewportSize}
+                zoom={cameraRef.current.zoom}
+              />
+            ))}
+        </div>
+        {(!mapLoaded || loadError) && (
           <div
             className="map-vector-status"
             role={loadError ? "alert" : "status"}
           >
-            {loadError ?? "Loading vector map…"}
+            {loadError ?? "Loading venue map…"}
           </div>
         )}
       </div>
