@@ -166,6 +166,55 @@ export default function AseanMap({
   }, []);
 
   useEffect(() => {
+    if (!svgRef.current) return;
+
+    const controller = new AbortController();
+
+    async function loadMap() {
+      try {
+        const response = await fetch(MAP_URL, { signal: controller.signal });
+        if (!response.ok) {
+          throw new Error(`Map request failed with status ${response.status}`);
+        }
+
+        const markup = await response.text();
+        const parsedMap = new DOMParser().parseFromString(
+          markup,
+          "image/svg+xml",
+        );
+        const root = parsedMap.documentElement;
+        if (
+          root.localName !== "svg" ||
+          root.namespaceURI !== "http://www.w3.org/2000/svg"
+        ) {
+          throw new Error("Map response did not contain a valid SVG.");
+        }
+
+        const targetSvg = svgRef.current;
+        if (!targetSvg || controller.signal.aborted) return;
+
+        targetSvg.replaceChildren(
+          ...Array.from(root.childNodes, (node) =>
+            document.importNode(node, true),
+          ),
+        );
+        setMapLoaded(true);
+        setLoadError(null);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+
+        console.error("Could not load the venue map.", error);
+        setLoadError(
+          "Could not load the venue map. Check your connection and refresh the page.",
+        );
+      }
+    }
+
+    void loadMap();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
     if (mapLoaded || loadError) return;
 
     const timeout = setTimeout(() => {
@@ -551,23 +600,7 @@ export default function AseanMap({
             preserveAspectRatio="none"
             role="img"
             aria-label="Illustrated 2.5D site plan of the SEABLING festival grounds"
-          >
-            <image
-              href={MAP_URL}
-              x={map.x}
-              y={map.y}
-              width={map.width}
-              height={map.height}
-              preserveAspectRatio="none"
-              onLoad={() => {
-                setMapLoaded(true);
-                setLoadError(null);
-              }}
-              onError={() => {
-                setLoadError("Could not load the venue map SVG.");
-              }}
-            />
-          </svg>
+          />
           {viewportSize.x > 0 &&
             viewportSize.y > 0 &&
             SEABLING_MAP_NODES.map((node, index) => (
