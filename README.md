@@ -2,9 +2,9 @@
 
 A Next.js application with an interactive Southeast Asia map.
 
-The map uses the vector site plan at `public/images/venue-map.svg`. Replace that
-file to update the map artwork while keeping the existing zone markers and
-interactions.
+The map uses the site plan at `public/models/Untitled-4.svg` and its raster
+background at `public/images/venue-map-background.jpg`. Replace those assets to
+update the map artwork while keeping the existing zone markers and interactions.
 
 The map component owns the map navigation and zone interactions:
 
@@ -19,10 +19,9 @@ import { venueZones } from "@/data/venueZones";
 />;
 ```
 
-The map asset is parsed into inline SVG paths at runtime. Drag to pan, use the
-mouse wheel or pinch to zoom, or use the on-screen zoom and reset controls. The
-map asset is fetched from `public/images/venue-map.svg` and only its SVG
-`viewBox` and path geometry/style attributes are used to create the inline SVG.
+The SVG references a compressed JPEG background so mobile browsers can download
+and decode the map more quickly. Drag to pan, use the mouse wheel or pinch to
+zoom, or use the on-screen zoom and reset controls.
 
 ## Run locally
 

@@ -165,6 +165,18 @@ export default function AseanMap({
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (mapLoaded || loadError) return;
+
+    const timeout = setTimeout(() => {
+      setLoadError(
+        "The venue map is taking too long to load. Check your connection and refresh the page.",
+      );
+    }, 15_000);
+
+    return () => clearTimeout(timeout);
+  }, [loadError, mapLoaded]);
+
   const baseViewBox = useMemo((): ViewBox => {
     const viewBox = MAP_VIEWBOX;
     if (viewportSize.x <= 0 || viewportSize.y <= 0) return viewBox;
