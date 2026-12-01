@@ -58,11 +58,42 @@ export default function Home() {
 
     setRegistering(true);
     try {
+      const { data: existingUser, error: lookupError } = await supabase
+        .from("participants")
+        .select("student_id")
+        .eq("student_id", cleanId)
+        .maybeSingle();
+
+      if (lookupError) {
+        setRegistrationError(
+          `Could not check registration: ${lookupError.message}`,
+        );
+        return;
+      }
+
+      const participant = { student_id: cleanId, full_name: cleanName };
+      if (existingUser) {
+        localStorage.setItem(
+          "seabling_participant",
+          JSON.stringify(participant),
+        );
+        setIsRegistered(true);
+        return;
+      }
+
       const { error: insertError } = await supabase
         .from("participants")
-        .insert([{ student_id: cleanId, full_name: cleanName }]);
+        .insert([participant]);
 
       if (insertError) {
+        if (insertError.code === "23505") {
+          localStorage.setItem(
+            "seabling_participant",
+            JSON.stringify(participant),
+          );
+          setIsRegistered(true);
+          return;
+        }
         setRegistrationError(
           `Could not complete registration: ${insertError.message}`,
         );
@@ -71,7 +102,7 @@ export default function Home() {
 
       localStorage.setItem(
         "seabling_participant",
-        JSON.stringify({ student_id: cleanId, full_name: cleanName }),
+        JSON.stringify(participant),
       );
       setIsRegistered(true);
     } catch (submitError: unknown) {

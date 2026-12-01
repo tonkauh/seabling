@@ -54,9 +54,12 @@ and deletes `map_nodes` directly through the public Supabase client.
 The visitor map asks for a seven-digit student ID and an English full name
 before opening the map. Apply
 `supabase/migrations/20261201000400_participant_registration.sql` to create
-`public.participants` and allow anonymous inserts. Registration details are
-also stored in the browser's local storage to avoid asking again on that
-browser.
+`public.participants` and allow anonymous inserts. Also apply
+`supabase/migrations/20261201000500_unique_participant_student_ids.sql` if the
+registration table was created previously. It enables checking only the
+student ID column and enforces uniqueness to prevent concurrent duplicate
+registrations. Registration details are also stored in the browser's local
+storage to avoid asking again on that browser.
 
 ### Admin login
 
