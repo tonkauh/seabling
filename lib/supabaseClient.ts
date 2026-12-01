@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 export type MapNode = {
   id: string;
   label: string;
+  description?: string;
+  image_url?: string | null;
   x_percent: number;
   y_percent: number;
 };
@@ -67,6 +69,10 @@ export function isMapNode(value: unknown): value is MapNode {
   return (
     typeof node.id === "string" &&
     typeof node.label === "string" &&
+    (node.description === undefined || typeof node.description === "string") &&
+    (node.image_url === undefined ||
+      node.image_url === null ||
+      typeof node.image_url === "string") &&
     typeof node.x_percent === "number" &&
     Number.isFinite(node.x_percent) &&
     node.x_percent >= 0 &&

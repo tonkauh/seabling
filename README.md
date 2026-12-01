@@ -14,8 +14,22 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in
 | --- | --- | --- |
 | `id` | `uuid` | Primary key |
 | `label` | `text` | Pin label |
+| `description` | `text` | Visitor-facing location details |
+| `image_url` | `text` | Optional public location photo URL |
 | `x_percent` | `double precision` | Between 0 and 100 |
 | `y_percent` | `double precision` | Between 0 and 100 |
+
+Apply `supabase/migrations/20261201000600_map_node_descriptions.sql` to add
+the description column before editing and saving visitor-facing descriptions.
+Until it is applied, existing map pins continue to load but cannot save
+descriptions.
+
+Apply `supabase/migrations/20261201000700_map_node_images.sql` to add the
+optional image URL and create the public `map-node-images` Storage bucket.
+The editor accepts JPG, PNG, and WebP files up to 5 MB. Images in this bucket
+are public so visitors can view them; anonymous uploads and deletes are
+restricted to this bucket, consistent with the event map's public editor
+permissions.
 
 Enable row-level security and allow the public anon role to read and edit map
 coordinates for this one-off event:
@@ -42,12 +56,13 @@ with check (true);
 
 Apply `supabase/migrations/20261201000300_public_map_node_deletes.sql` to
 allow the editor to delete pins. In the editor, new pins are created directly
-in Supabase; changing a pin name or position is staged until **Save Changes
-to DB** is clicked.
+in Supabase; changing a pin name, description, photo, or position is staged
+until **Save changes** is clicked.
 
 Add `map_nodes` to the `supabase_realtime` publication in Supabase so visitor
 pages receive saved edits without reloading. The editor reads, creates, updates,
-and deletes `map_nodes` directly through the public Supabase client.
+and deletes `map_nodes` directly through the public Supabase client. Photos
+are uploaded to the public `map-node-images` Storage bucket.
 
 ### Participant registration
 
