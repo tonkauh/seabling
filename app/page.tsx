@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { isMapNode, supabase } from "@/lib/supabaseClient";
 import type { MapNode } from "@/lib/supabaseClient";
 import MapControls from "@/components/MapControls";
@@ -26,6 +27,63 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [registrationReady, setRegistrationReady] = useState(false);
+  const [isRegistered, setIsRegistered] = useState(false);
+  const [studentId, setStudentId] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [registrationError, setRegistrationError] = useState<string | null>(
+    null,
+  );
+  const [registering, setRegistering] = useState(false);
+
+  useEffect(() => {
+    setIsRegistered(localStorage.getItem("seabling_participant") !== null);
+    setRegistrationReady(true);
+  }, []);
+
+  async function handleParticipantSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setRegistrationError(null);
+
+    const cleanId = studentId.trim();
+    const cleanName = fullName.trim();
+    if (!/^\d{7}$/.test(cleanId)) {
+      setRegistrationError("Student ID must be exactly 7 digits.");
+      return;
+    }
+    if (!/^[A-Za-z\s.-]+$/.test(cleanName)) {
+      setRegistrationError("Full name must be in English letters only.");
+      return;
+    }
+
+    setRegistering(true);
+    try {
+      const { error: insertError } = await supabase
+        .from("participants")
+        .insert([{ student_id: cleanId, full_name: cleanName }]);
+
+      if (insertError) {
+        setRegistrationError(
+          `Could not complete registration: ${insertError.message}`,
+        );
+        return;
+      }
+
+      localStorage.setItem(
+        "seabling_participant",
+        JSON.stringify({ student_id: cleanId, full_name: cleanName }),
+      );
+      setIsRegistered(true);
+    } catch (submitError: unknown) {
+      setRegistrationError(
+        submitError instanceof Error
+          ? `Could not complete registration: ${submitError.message}`
+          : "Could not complete registration. Please try again.",
+      );
+    } finally {
+      setRegistering(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -257,6 +315,78 @@ export default function Home() {
             ×
           </button>
         </aside>
+      )}
+
+      {registrationReady && !isRegistered && (
+        <div className="absolute inset-0 z-50 grid place-items-center overflow-y-auto bg-[#1f332b]/65 p-4 backdrop-blur-sm">
+          <form
+            className="grid w-full max-w-md gap-5 rounded-2xl border border-[#d6c89e] bg-[#fffdf6] p-6 text-[#263d35] shadow-2xl sm:p-8"
+            onSubmit={handleParticipantSubmit}
+            aria-labelledby="participant-registration-title"
+          >
+            <div>
+              <p className="text-xs font-semibold tracking-[0.2em] text-[#927b46]">
+                SEABLING · EVENT MAP
+              </p>
+              <h1
+                id="participant-registration-title"
+                className="mt-2 text-2xl font-semibold"
+              >
+                Welcome to SEABLING
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Enter your details to start exploring the venue.
+              </p>
+            </div>
+
+            <label className="grid gap-2 text-sm font-medium">
+              Student ID
+              <input
+                autoFocus
+                autoComplete="off"
+                className="min-h-12 rounded-lg border border-stone-300 bg-white px-3 py-2 outline-none transition focus:border-emerald-800 focus:ring-2 focus:ring-emerald-800/20"
+                type="text"
+                inputMode="numeric"
+                maxLength={7}
+                placeholder="6810802"
+                value={studentId}
+                onChange={(inputEvent) => setStudentId(inputEvent.target.value)}
+                aria-label="Student ID"
+                aria-invalid={Boolean(registrationError)}
+                required
+              />
+            </label>
+
+            <label className="grid gap-2 text-sm font-medium">
+              Full Name
+              <input
+                autoComplete="name"
+                className="min-h-12 rounded-lg border border-stone-300 bg-white px-3 py-2 outline-none transition focus:border-emerald-800 focus:ring-2 focus:ring-emerald-800/20"
+                type="text"
+                placeholder="Kittiphon Maneetan"
+                value={fullName}
+                onChange={(inputEvent) => setFullName(inputEvent.target.value)}
+                aria-label="Full Name"
+                aria-invalid={Boolean(registrationError)}
+                required
+              />
+            </label>
+
+            {registrationError && (
+              <p className="text-sm text-red-700" role="alert">
+                {registrationError}
+              </p>
+            )}
+
+            <button
+              className="min-h-12 rounded-lg bg-emerald-800 px-4 py-3 font-semibold text-white shadow transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900 disabled:cursor-wait disabled:opacity-60"
+              type="submit"
+              disabled={registering}
+            >
+              {registering ? "Registering…" : "Start Exploring"}
+            </button>
+          </form>
+        </div>
       )}
     </main>
   );

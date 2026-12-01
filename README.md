@@ -49,6 +49,15 @@ Add `map_nodes` to the `supabase_realtime` publication in Supabase so visitor
 pages receive saved edits without reloading. The editor reads, creates, updates,
 and deletes `map_nodes` directly through the public Supabase client.
 
+### Participant registration
+
+The visitor map asks for a seven-digit student ID and an English full name
+before opening the map. Apply
+`supabase/migrations/20261201000400_participant_registration.sql` to create
+`public.participants` and allow anonymous inserts. Registration details are
+also stored in the browser's local storage to avoid asking again on that
+browser.
+
 ### Admin login
 
 The editor checks the submitted username and password against

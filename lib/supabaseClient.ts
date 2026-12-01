@@ -33,6 +33,25 @@ export type Database = {
         }>;
         Relationships: [];
       };
+      participants: {
+        Row: {
+          id: string;
+          student_id: string;
+          full_name: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          student_id: string;
+          full_name: string;
+          created_at?: string;
+        };
+        Update: Partial<{
+          student_id: string;
+          full_name: string;
+        }>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
