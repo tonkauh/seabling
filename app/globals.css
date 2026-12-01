@@ -38,6 +38,44 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 
+.map-node-pin__marker {
+  position: relative;
+  isolation: isolate;
+  box-shadow:
+    0 2px 4px rgba(38, 61, 53, 0.18),
+    0 0 0 1px rgba(255, 253, 246, 0.45);
+}
+
+.map-node-pin__marker::before {
+  position: absolute;
+  z-index: -1;
+  inset: -5px;
+  border: 2px solid rgba(193, 145, 54, 0.74);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  animation: map-node-pin-ripple 2.2s ease-out infinite;
+}
+
+[data-map-pin]:hover .map-node-pin__marker::before,
+[data-map-pin]:focus-visible .map-node-pin__marker::before,
+[data-map-pin][aria-pressed="true"] .map-node-pin__marker::before {
+  animation-duration: 1.3s;
+}
+
+@keyframes map-node-pin-ripple {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.78);
+  }
+
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
 .seabling-map {
   isolation: isolate;
   background:
@@ -374,38 +412,42 @@ button {
 .map-controls {
   position: absolute;
   z-index: 3;
-  right: 23px;
-  bottom: 22px;
+  right: max(23px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  border-radius: 8px;
-  background: rgba(249, 248, 241, 0.91);
-  box-shadow: 0 5px 20px rgba(42, 53, 39, 0.14);
-  backdrop-filter: blur(12px);
+  justify-content: center;
 }
 
-.map-controls button {
+.map-controls__reset {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 58px;
+  height: 58px;
   place-items: center;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
+  gap: 1px;
+  border: 1px solid #c8b987;
+  border-radius: 50%;
+  background: #fffdf6;
   color: #405345;
+  box-shadow:
+    0 2px 0 rgba(151, 129, 83, 0.22),
+    0 7px 18px rgba(42, 53, 39, 0.2);
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.map-controls button:hover {
-  background: rgba(255, 255, 255, 0.7);
+.map-controls--editor {
+  top: max(20px, env(safe-area-inset-top));
+  bottom: auto;
 }
 
-.map-controls svg {
-  width: 17px;
-  height: 17px;
+.map-controls__reset:hover {
+  background: #f5f0df;
+}
+
+.map-controls__reset svg {
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -413,11 +455,12 @@ button {
   stroke-width: 1.65;
 }
 
-.map-controls__divider {
-  width: 1px;
-  height: 24px;
-  margin-inline: 2px;
-  background: #dedfd4;
+.map-controls__reset span {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .drawer-backdrop {
@@ -675,8 +718,7 @@ button {
 }
 
 @media (max-width: 760px) {
-  .map-brand,
-  .map-controls {
+  .map-brand {
     backdrop-filter: none;
   }
 
@@ -711,15 +753,24 @@ button {
   }
 
   .map-controls {
-    right: 12px;
-    bottom: 12px;
-    gap: 1px;
-    padding: 4px;
+    right: max(12px, env(safe-area-inset-right));
+    top: auto;
+    bottom: max(20px, env(safe-area-inset-bottom));
   }
 
-  .map-controls button {
-    width: 35px;
-    height: 35px;
+  .map-controls--editor {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+  }
+
+  .map-controls__reset {
+    width: 62px;
+    height: 62px;
+  }
+
+  .map-controls__reset svg {
+    width: 22px;
+    height: 22px;
   }
 
   .map-pin__marker {
@@ -761,6 +812,21 @@ button {
 
   .zone-drawer h1 {
     font-size: 27px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .map-controls {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-node-pin__marker::before {
+    animation: none;
+    opacity: 0.45;
+    transform: scale(1);
   }
 }
 

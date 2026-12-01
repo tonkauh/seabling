@@ -1,26 +1,71 @@
 # SEABLING Cultural Atlas
 
-A Next.js application with an interactive Southeast Asia map.
+A Next.js application with a Supabase-powered SEABLING venue map. The visitor
+map reads node positions from `public.map_nodes` and receives live coordinate
+changes through Supabase Realtime. The admin editor is available at
+`/admin/map-editor`.
 
-The map uses the vector site plan at `public/models/Untitled-4.svg`. Replace
-that asset to update the map artwork while keeping the existing zone markers
-and interactions.
+## Supabase setup
 
-The map component owns the map navigation and zone interactions:
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in
+`.env.local`. The client expects `public.map_nodes` to have these columns:
 
-```tsx
-import AseanMap from "@/components/AseanMap";
-import { venueZones } from "@/data/venueZones";
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | Primary key |
+| `label` | `text` | Pin label |
+| `x_percent` | `double precision` | Between 0 and 100 |
+| `y_percent` | `double precision` | Between 0 and 100 |
 
-<AseanMap
-  zones={venueZones}
-  selectedZoneId={selectedZoneId}
-  onZoneSelect={setSelectedZoneId}
-/>;
+Enable row-level security and allow the public anon role to read and edit map
+coordinates for this one-off event:
+
+```sql
+alter table public.map_nodes enable row level security;
+
+create policy "Map nodes are readable"
+on public.map_nodes for select
+to anon, authenticated
+using (true);
+
+create policy "Public can insert map nodes"
+on public.map_nodes for insert
+to anon
+with check (true);
+
+create policy "Public can update map nodes"
+on public.map_nodes for update
+to anon
+using (true)
+with check (true);
 ```
 
-Drag to pan, use the mouse wheel or pinch to zoom, or use the on-screen zoom and
-reset controls.
+Apply `supabase/migrations/20261201000300_public_map_node_deletes.sql` to
+allow the editor to delete pins. In the editor, new pins are created directly
+in Supabase; changing a pin name or position is staged until **Save Changes
+to DB** is clicked.
+
+Add `map_nodes` to the `supabase_realtime` publication in Supabase so visitor
+pages receive saved edits without reloading. The editor reads, creates, updates,
+and deletes `map_nodes` directly through the public Supabase client.
+
+### Admin login
+
+The editor checks the submitted username and password against
+`public.admin_users` and stores a per-tab unlock flag in `sessionStorage`.
+The table must contain `id`, `username`, and `password`. Apply
+`supabase/migrations/20261201000200_public_admin_login.sql` to allow the
+browser's anon client to perform that check.
+
+This is intentionally a lightweight setup, not secure authentication:
+`admin_users` contains plaintext passwords and the public anon role can read
+the table. Anyone with the app's public key can inspect those credentials or
+edit map positions. Do not use this configuration for private or production
+data; revoke the anon grants and policies after the event.
+
+The visitor and admin maps use the vector source at
+`public/models/Untitled-4.svg` to keep map details crisp while zooming. A
+compressed JPEG version is also available at `public/models/Untitled-4.jpg`.
 
 ## Run locally
 
@@ -29,4 +74,4 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to explore the map.
+Open [http://localhost:3000](http://localhost:3000) to view the visitor map.

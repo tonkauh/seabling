@@ -630,7 +630,7 @@ export default function AseanMap({
           </div>
         )}
       </div>
-      <MapControls onZoom={zoomAt} onReset={resetCamera} />
+      <MapControls onReset={resetCamera} />
     </section>
   );
 }

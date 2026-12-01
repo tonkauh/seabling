@@ -1,0 +1,77 @@
+import { createClient } from "@supabase/supabase-js";
+
+export type MapNode = {
+  id: string;
+  label: string;
+  x_percent: number;
+  y_percent: number;
+};
+
+export type Database = {
+  public: {
+    Tables: {
+      map_nodes: {
+        Row: MapNode;
+        Insert: Omit<MapNode, "id"> & { id?: string };
+        Update: Partial<Omit<MapNode, "id">>;
+        Relationships: [];
+      };
+      admin_users: {
+        Row: {
+          id: string;
+          username: string;
+          password: string;
+        };
+        Insert: {
+          id?: string;
+          username: string;
+          password: string;
+        };
+        Update: Partial<{
+          username: string;
+          password: string;
+        }>;
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+};
+
+export function isMapNode(value: unknown): value is MapNode {
+  if (typeof value !== "object" || value === null) return false;
+
+  const node = value as Record<string, unknown>;
+  return (
+    typeof node.id === "string" &&
+    typeof node.label === "string" &&
+    typeof node.x_percent === "number" &&
+    Number.isFinite(node.x_percent) &&
+    node.x_percent >= 0 &&
+    node.x_percent <= 100 &&
+    typeof node.y_percent === "number" &&
+    Number.isFinite(node.y_percent) &&
+    node.y_percent >= 0 &&
+    node.y_percent <= 100
+  );
+}
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error(
+    "Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY before starting the app.",
+  );
+}
+
+export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+    persistSession: false,
+  },
+});
