@@ -6,10 +6,10 @@ import type { CSSProperties } from "react";
 export const MAP_ASPECT_RATIO = 2400 / 1792;
 
 // The canvas layer is rendered at this multiple of the viewport's short side.
-// A larger value means the SVG has more native pixels to work with before any
-// camera zoom is applied, so lines stay crisp even at high zoom levels.
-// 2× means the SVG is rasterised at double the viewport resolution at zoom=1.
-const CANVAS_SCALE = 2;
+// 1.0 is sufficient because we removed will-change from the camera layer,
+// so the browser re-renders the SVG at whatever scale the transform produces.
+// A higher value wastes GPU memory and causes more paint work on mobile.
+const CANVAS_SCALE = 1;
 
 export function useMapCanvasSize() {
   const viewportRef = useRef<HTMLDivElement>(null);

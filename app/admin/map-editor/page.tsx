@@ -6,7 +6,6 @@ import type { ChangeEvent, FormEvent, PointerEvent } from "react";
 import { isMapNode, supabase } from "@/lib/supabaseClient";
 import type { AgendaItem, MapNode } from "@/lib/supabaseClient";
 import { useMapCanvasSize } from "@/lib/useMapCanvasSize";
-import MapControls from "@/components/MapControls";
 import MapArtwork from "@/components/MapArtwork";
 import { useMapCamera } from "@/lib/useMapCamera";
 import MapNodeIcon, { MAP_NODE_ICON_OPTIONS } from "@/components/MapNodeIcon";
@@ -1525,10 +1524,6 @@ export default function MapEditorPage() {
         </div>
         {isUnlocked && (
           <>
-            <MapControls
-              className="map-controls--editor"
-              onReset={resetCamera}
-            />
             <button
               className="absolute bottom-[max(5.5rem,calc(4.5rem+env(safe-area-inset-bottom)))] right-[max(23px,env(safe-area-inset-right))] z-10 flex min-h-12 items-center gap-2 rounded-full border border-emerald-700/30 bg-emerald-800 px-4 text-sm font-semibold text-white shadow-lg shadow-emerald-950/20 transition hover:bg-emerald-700 disabled:opacity-50 md:bottom-[max(1.5rem,env(safe-area-inset-bottom))]"
               disabled={saving || loading}

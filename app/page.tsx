@@ -341,6 +341,7 @@ export default function Home() {
             left: "50%",
             translate: "-50% -50%",
             transformOrigin: "center center",
+            willChange: "transform",
           }}
         >
           <MapArtwork

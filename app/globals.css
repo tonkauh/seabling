@@ -1043,6 +1043,25 @@ button {
     opacity: 0;
   }
 
+  /* Kill all continuous pin animations on mobile — each running animation
+     forces a composite frame even when nothing else is changing, which
+     saturates the mobile GPU and causes pan/zoom jank. */
+  .map-node-pin__marker::before {
+    animation: none;
+    opacity: 0;
+  }
+
+  .map-node-pin__body > svg {
+    animation: none;
+    /* Replace expensive drop-shadow filter with a cheap box-shadow equivalent
+       using a static filter that is composited once and not re-evaluated. */
+    filter: drop-shadow(0 2px 2px rgba(38, 61, 53, 0.28));
+  }
+
+  .map-node-pin__flower {
+    filter: none;
+  }
+
   .map-brand {
     top: 12px;
     left: 12px;

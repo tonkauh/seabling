@@ -10,14 +10,13 @@ import type {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 2;
+const MAX_ZOOM = 4;
 const DOUBLE_TAP_INTERVAL = 320; // ms
 const DOUBLE_TAP_DISTANCE = 28;  // px
 const WHEEL_EASING_MS = 40;      // exponential easing time constant
 
-// Initial zoom matches the canvas scale set in useMapCanvasSize (canvas is 2×
-// viewport size), so the map fits the viewport exactly on first load.
-const INITIAL_ZOOM = 0.5;
+// At CANVAS_SCALE=1 the canvas already fits the viewport at zoom=1.
+const INITIAL_ZOOM = 1;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -305,7 +304,7 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
           ) {
             const vp = viewportBoundsRef.current;
             const cam = clampCamera(cameraRef.current);
-            const targetZoom = cam.zoom > INITIAL_ZOOM + 0.05 ? INITIAL_ZOOM : INITIAL_ZOOM * 2;
+            const targetZoom = cam.zoom > INITIAL_ZOOM + 0.05 ? INITIAL_ZOOM : 2.5;
             zoomAt(targetZoom / cam.zoom, {
               x: event.clientX - vp.left,
               y: event.clientY - vp.top,
@@ -435,20 +434,11 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
     resizeObserver.observe(viewport);
     resizeObserver.observe(layer);
 
-    // Re-render when nodes are added/removed or their data attributes change
-    // (e.g. realtime Supabase updates moving a pin).
+    // Re-render when nodes are added/removed (e.g. realtime Supabase updates).
+    // No subtree/attribute watching needed — renderCamera writes only the
+    // layer transform and --map-scale; pin left/top come from CSS percentages.
     const mutationObserver = new MutationObserver(() => scheduleRender());
-    mutationObserver.observe(layer, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: [
-        "data-map-base-width",
-        "data-map-base-height",
-        "data-map-x-percent",
-        "data-map-y-percent",
-      ],
-    });
+    mutationObserver.observe(layer, { childList: true });
 
     scheduleRender();
 
