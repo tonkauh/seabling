@@ -70,7 +70,7 @@ export default function MapArtwork({
       ref={svgRef}
       className={className}
       viewBox="0 0 2400 1792"
-      preserveAspectRatio="none"
+      preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label="SEABLING festival venue map"
       focusable="false"

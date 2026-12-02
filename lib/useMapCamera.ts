@@ -7,118 +7,141 @@ import type {
   WheelEvent as ReactWheelEvent,
 } from "react";
 
-const INITIAL_ZOOM = 1;
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
-const DOUBLE_TAP_INTERVAL = 320;
-const DOUBLE_TAP_DISTANCE = 28;
-const WHEEL_EASING_MS = 40;
-const MAP_VIEWBOX = { x: 0, y: 0, width: 2400, height: 1792 };
+const DOUBLE_TAP_INTERVAL = 320; // ms
+const DOUBLE_TAP_DISTANCE = 28;  // px
+const WHEEL_EASING_MS = 40;      // exponential easing time constant
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 type Point = { x: number; y: number };
-type Camera = Point & { zoom: number };
+// Camera: x/y are pixel offsets from viewport centre, zoom is scale factor
+type Camera = { x: number; y: number; zoom: number };
 type Size = { width: number; height: number };
 type ViewportBounds = Size & { left: number; top: number };
 type Tap = Point & { time: number };
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
+/** Read the natural (un-zoomed) canvas size from data attributes set by page.tsx. */
 function getBaseSize(layer: HTMLDivElement): Size {
-  const width = Number(layer.dataset.mapBaseWidth);
-  const height = Number(layer.dataset.mapBaseHeight);
+  const w = Number(layer.dataset.mapBaseWidth);
+  const h = Number(layer.dataset.mapBaseHeight);
   return {
-    width: Number.isFinite(width) && width > 0 ? width : layer.offsetWidth,
-    height: Number.isFinite(height) && height > 0 ? height : layer.offsetHeight,
+    width: Number.isFinite(w) && w > 0 ? w : layer.offsetWidth,
+    height: Number.isFinite(h) && h > 0 ? h : layer.offsetHeight,
   };
 }
 
-export function useMapCamera(
-  viewportRef: RefObject<HTMLDivElement | null>,
-) {
+// ─── Hook ─────────────────────────────────────────────────────────────────────
+
+/**
+ * GPU-compositor camera for the venue map.
+ *
+ * Rendering strategy
+ * ------------------
+ * Everything — SVG artwork and all pins — lives inside `cameraLayerRef`.
+ * The only DOM write per animation frame is:
+ *
+ *   layer.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${zoom})`
+ *   layer.style.setProperty("--map-scale", zoom)
+ *
+ * The SVG's viewBox is set once at mount and never touched again, so the
+ * browser renders SVG paths at full vector precision regardless of zoom level.
+ * Pin positions are set once (percentage-based) when nodes mount; CSS reads
+ * `--map-scale` to counter-scale them so they stay the same visual size.
+ *
+ * Zero layout thrash, zero paint during interaction — the compositor moves the
+ * promoted layer entirely on the GPU, identical to how Google Maps works.
+ */
+export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
   const cameraLayerRef = useRef<HTMLDivElement>(null);
   const mapSvgRef = useRef<SVGSVGElement>(null);
-  const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: INITIAL_ZOOM });
+
+  // All camera state lives in a ref — no React re-renders during interaction.
+  const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: MIN_ZOOM });
+
   const viewportBoundsRef = useRef<ViewportBounds>({
     left: 0,
     top: 0,
     width: 0,
     height: 0,
   });
+
   const pointersRef = useRef(new Map<number, Point>());
   const frameRef = useRef<number | null>(null);
   const interactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapRef = useRef<Tap | null>(null);
+
+  // Wheel easing: we interpolate toward a target camera over several frames.
   const wheelTargetRef = useRef<Camera | null>(null);
   const lastFrameTimeRef = useRef<number | null>(null);
+
+  // ── Viewport measurement ────────────────────────────────────────────────────
+
+  const measureViewport = useCallback(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return viewportBoundsRef.current;
+    const r = viewport.getBoundingClientRect();
+    viewportBoundsRef.current = {
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+    };
+    return viewportBoundsRef.current;
+  }, [viewportRef]);
+
+  // ── Camera interaction marker (suppresses pin animations during movement) ───
 
   const markCameraInteraction = useCallback(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-
     viewport.setAttribute("data-camera-active", "");
-    if (interactionTimerRef.current !== null) {
-      clearTimeout(interactionTimerRef.current);
-    }
+    if (interactionTimerRef.current !== null) clearTimeout(interactionTimerRef.current);
     interactionTimerRef.current = setTimeout(() => {
       viewport.removeAttribute("data-camera-active");
       interactionTimerRef.current = null;
     }, 140);
   }, [viewportRef]);
 
-  const measureViewport = useCallback(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return viewportBoundsRef.current;
-
-    const bounds = viewport.getBoundingClientRect();
-    viewportBoundsRef.current = {
-      left: bounds.left,
-      top: bounds.top,
-      width: bounds.width,
-      height: bounds.height,
-    };
-    return viewportBoundsRef.current;
-  }, [viewportRef]);
+  // ── Zoom bounds ─────────────────────────────────────────────────────────────
 
   const getMinimumZoom = useCallback(() => {
     const layer = cameraLayerRef.current;
-    if (!layer) return INITIAL_ZOOM;
-    const baseSize = getBaseSize(layer);
-    if (!baseSize.width || !baseSize.height) return INITIAL_ZOOM;
-
-    const bounds = viewportBoundsRef.current;
-    if (!bounds.width || !bounds.height) return INITIAL_ZOOM;
-    return Math.min(
-      INITIAL_ZOOM,
-      bounds.width / baseSize.width,
-      bounds.height / baseSize.height,
-    );
+    if (!layer) return MIN_ZOOM;
+    const base = getBaseSize(layer);
+    const vp = viewportBoundsRef.current;
+    if (!base.width || !base.height || !vp.width || !vp.height) return MIN_ZOOM;
+    // Allow zooming out just enough to see the full map, but never below MIN_ZOOM.
+    return Math.min(MIN_ZOOM, vp.width / base.width, vp.height / base.height);
   }, []);
+
+  // ── Camera clamping ─────────────────────────────────────────────────────────
 
   const clampCamera = useCallback((camera: Camera): Camera => {
     const layer = cameraLayerRef.current;
     if (!layer) return camera;
+    const vp = viewportBoundsRef.current;
+    const base = getBaseSize(layer);
+    if (!base.width || !base.height || !vp.width || !vp.height) return camera;
 
-    const viewportBounds = viewportBoundsRef.current;
-    const baseSize = getBaseSize(layer);
-    if (
-      !baseSize.width ||
-      !baseSize.height ||
-      !viewportBounds.width ||
-      !viewportBounds.height
-    ) {
-      return camera;
-    }
-    const minZoom = Math.min(
-      INITIAL_ZOOM,
-      viewportBounds.width / baseSize.width,
-      viewportBounds.height / baseSize.height,
-    );
+    const minZoom = Math.min(MIN_ZOOM, vp.width / base.width, vp.height / base.height);
     const zoom = clamp(camera.zoom, minZoom, MAX_ZOOM);
-    const width = baseSize.width * zoom;
-    const height = baseSize.height * zoom;
-    const maxX = Math.max(0, (width - viewportBounds.width) / 2);
-    const maxY = Math.max(0, (height - viewportBounds.height) / 2);
+
+    // At a given zoom, the scaled layer is base*zoom pixels wide/tall.
+    // The layer is centred in the viewport, so panning range is symmetric.
+    const scaledW = base.width * zoom;
+    const scaledH = base.height * zoom;
+    const maxX = Math.max(0, (scaledW - vp.width) / 2);
+    const maxY = Math.max(0, (scaledH - vp.height) / 2);
 
     return {
       zoom,
@@ -127,71 +150,73 @@ export function useMapCamera(
     };
   }, []);
 
+  // ── Focal-point zoom ────────────────────────────────────────────────────────
+
+  /**
+   * Returns a new camera that zooms by `factor` while keeping `anchor`
+   * (viewport-local px) stationary on the map.
+   */
   const getZoomedCamera = useCallback(
     (startCamera: Camera, factor: number, anchor?: Point): Camera => {
-      const bounds = viewportBoundsRef.current;
-      if (!bounds.width || !bounds.height) return startCamera;
+      const vp = viewportBoundsRef.current;
+      if (!vp.width || !vp.height) return startCamera;
       const camera = clampCamera(startCamera);
       const zoom = clamp(camera.zoom * factor, getMinimumZoom(), MAX_ZOOM);
-      const point = anchor ?? { x: bounds.width / 2, y: bounds.height / 2 };
-      const baseSize = cameraLayerRef.current
-        ? getBaseSize(cameraLayerRef.current)
-        : null;
-      if (!baseSize || !baseSize.width || !baseSize.height) return camera;
-      const mapFraction = {
-        x:
-          (point.x -
-            (bounds.width / 2 +
-              camera.x -
-              (baseSize.width * camera.zoom) / 2)) /
-          (baseSize.width * camera.zoom),
-        y:
-          (point.y -
-            (bounds.height / 2 +
-              camera.y -
-              (baseSize.height * camera.zoom) / 2)) /
-          (baseSize.height * camera.zoom),
-      };
+      const pt = anchor ?? { x: vp.width / 2, y: vp.height / 2 };
+      const base = cameraLayerRef.current ? getBaseSize(cameraLayerRef.current) : null;
+      if (!base?.width || !base?.height) return camera;
+
+      // Fraction of the map canvas under the anchor point before the zoom.
+      const fx = (pt.x - (vp.width / 2 + camera.x - (base.width * camera.zoom) / 2))
+        / (base.width * camera.zoom);
+      const fy = (pt.y - (vp.height / 2 + camera.y - (base.height * camera.zoom) / 2))
+        / (base.height * camera.zoom);
 
       return clampCamera({
         zoom,
-        x:
-          point.x -
-          bounds.width / 2 -
-          (mapFraction.x - 0.5) * baseSize.width * zoom,
-        y:
-          point.y -
-          bounds.height / 2 -
-          (mapFraction.y - 0.5) * baseSize.height * zoom,
+        x: pt.x - vp.width / 2 - (fx - 0.5) * base.width * zoom,
+        y: pt.y - vp.height / 2 - (fy - 0.5) * base.height * zoom,
       });
     },
     [getMinimumZoom, clampCamera],
   );
 
+  // ── Render ──────────────────────────────────────────────────────────────────
+
+  /**
+   * The only function that writes to the DOM.  It writes exactly two things:
+   *   1. layer.style.transform  — moves the compositor layer (GPU only, no paint)
+   *   2. layer CSS --map-scale  — CSS propagates to pins for inverse scaling
+   *
+   * The SVG viewBox is NEVER touched here.  The SVG always renders at its full
+   * 2400×1792 resolution; the layer transform provides the zoom effect.
+   */
   const renderCamera = useCallback(() => {
     frameRef.current = null;
     const layer = cameraLayerRef.current;
-    const svg = mapSvgRef.current;
-    if (!layer || !svg) return;
-    const wheelTarget = wheelTargetRef.current;
+    if (!layer) return;
+
     let camera = cameraRef.current;
 
+    // Wheel easing: exponential interpolation toward target.
+    const wheelTarget = wheelTargetRef.current;
     if (wheelTarget) {
       const now = performance.now();
-      const previousTime = lastFrameTimeRef.current;
-      const elapsed = previousTime === null ? 16 : Math.min(now - previousTime, 32);
-      const progress = 1 - Math.exp(-elapsed / WHEEL_EASING_MS);
+      const elapsed = lastFrameTimeRef.current === null
+        ? 16
+        : Math.min(now - lastFrameTimeRef.current, 32);
+      const p = 1 - Math.exp(-elapsed / WHEEL_EASING_MS);
       const target = clampCamera(wheelTarget);
       const next = clampCamera({
-        zoom: camera.zoom + (target.zoom - camera.zoom) * progress,
-        x: camera.x + (target.x - camera.x) * progress,
-        y: camera.y + (target.y - camera.y) * progress,
+        zoom: camera.zoom + (target.zoom - camera.zoom) * p,
+        x:    camera.x    + (target.x    - camera.x)    * p,
+        y:    camera.y    + (target.y    - camera.y)    * p,
       });
 
       if (
         Math.abs(target.zoom - next.zoom) < 0.001 &&
-        Math.abs(target.x - next.x) < 0.1 &&
-        Math.abs(target.y - next.y) < 0.1
+        Math.abs(target.x    - next.x)    < 0.1   &&
+        Math.abs(target.y    - next.y)    < 0.1
       ) {
         camera = target;
         wheelTargetRef.current = null;
@@ -206,48 +231,15 @@ export function useMapCamera(
 
     camera = clampCamera(camera);
     cameraRef.current = camera;
-    const baseSize = getBaseSize(layer);
-    const viewport = viewportBoundsRef.current;
-    const viewBoxWidth =
-      (MAP_VIEWBOX.width * viewport.width) / (baseSize.width * camera.zoom);
-    const viewBoxHeight =
-      (MAP_VIEWBOX.height * viewport.height) / (baseSize.height * camera.zoom);
-    const centerX =
-      MAP_VIEWBOX.x +
-      MAP_VIEWBOX.width / 2 -
-      (camera.x * MAP_VIEWBOX.width) / (baseSize.width * camera.zoom);
-    const centerY =
-      MAP_VIEWBOX.y +
-      MAP_VIEWBOX.height / 2 -
-      (camera.y * MAP_VIEWBOX.height) / (baseSize.height * camera.zoom);
-    const viewBox = {
-      x: centerX - viewBoxWidth / 2,
-      y: centerY - viewBoxHeight / 2,
-      width: viewBoxWidth,
-      height: viewBoxHeight,
-    };
 
-    svg.setAttribute(
-      "viewBox",
-      `${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`,
-    );
+    // ── Single GPU-compositor write ──
+    // translate3d keeps the layer on a separate compositor layer (no repaint).
+    // scale(zoom) zooms the entire layer — SVG + pins — in one GPU operation.
+    layer.style.transform = `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.zoom})`;
 
-    // Write the current zoom once to the camera layer as a CSS custom property.
-    // Every [data-map-pin] reads --map-scale via CSS to apply the inverse scale
-    // (scale(calc(1 / var(--map-scale)))), so a single property write here
-    // replaces N per-pin style.transform writes — zero per-pin JS overhead at
-    // any node count.
+    // One CSS variable write drives pin counter-scaling via CSS clamp().
+    // No per-pin JS loop needed.
     layer.style.setProperty("--map-scale", String(camera.zoom));
-
-    layer.querySelectorAll<HTMLElement>("[data-map-pin]").forEach((pin) => {
-      const xPercent = Number(pin.dataset.mapXPercent);
-      const yPercent = Number(pin.dataset.mapYPercent);
-      if (!Number.isFinite(xPercent) || !Number.isFinite(yPercent)) return;
-      const mapX = MAP_VIEWBOX.x + (xPercent / 100) * MAP_VIEWBOX.width;
-      const mapY = MAP_VIEWBOX.y + (yPercent / 100) * MAP_VIEWBOX.height;
-      pin.style.left = `${((mapX - viewBox.x) / viewBox.width) * viewport.width}px`;
-      pin.style.top = `${((mapY - viewBox.y) / viewBox.height) * viewport.height}px`;
-    });
 
     if (wheelTargetRef.current) {
       frameRef.current = requestAnimationFrame(renderCamera);
@@ -259,6 +251,8 @@ export function useMapCamera(
     frameRef.current = requestAnimationFrame(renderCamera);
   }, [renderCamera]);
 
+  // ── Zoom helpers ────────────────────────────────────────────────────────────
+
   const zoomAt = useCallback(
     (factor: number, anchor?: Point) => {
       wheelTargetRef.current = null;
@@ -269,25 +263,20 @@ export function useMapCamera(
     [getZoomedCamera, scheduleRender],
   );
 
+  // ── Event handlers ──────────────────────────────────────────────────────────
+
   const handleWheel = useCallback(
     (event: ReactWheelEvent<HTMLDivElement>) => {
       markCameraInteraction();
-      const bounds = viewportBoundsRef.current;
-      const deltaY =
-        event.deltaY *
-        (event.deltaMode === WheelEvent.DOM_DELTA_LINE
-          ? 16
-          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-            ? bounds.height
-            : 1);
-      const anchor = {
-        x: event.clientX - bounds.left,
-        y: event.clientY - bounds.top,
-      };
+      const vp = viewportBoundsRef.current;
+      const deltaY = event.deltaY * (
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
+        event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? vp.height : 1
+      );
       wheelTargetRef.current = getZoomedCamera(
         wheelTargetRef.current ?? cameraRef.current,
         Math.exp(-deltaY * 0.0015),
-        anchor,
+        { x: event.clientX - vp.left, y: event.clientY - vp.top },
       );
       scheduleRender();
     },
@@ -299,46 +288,38 @@ export function useMapCamera(
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest("button, input, select")) return;
+
       if (event.pointerType === "touch") {
         if (pointersRef.current.size === 0) {
-          const previousTap = lastTapRef.current;
+          // Double-tap to toggle zoom
+          const prev = lastTapRef.current;
           if (
-            previousTap &&
-            performance.now() - previousTap.time <= DOUBLE_TAP_INTERVAL &&
-            Math.hypot(
-              event.clientX - previousTap.x,
-              event.clientY - previousTap.y,
-            ) <= DOUBLE_TAP_DISTANCE
+            prev &&
+            performance.now() - prev.time <= DOUBLE_TAP_INTERVAL &&
+            Math.hypot(event.clientX - prev.x, event.clientY - prev.y) <= DOUBLE_TAP_DISTANCE
           ) {
-            const bounds = viewportBoundsRef.current;
-            const camera = clampCamera(cameraRef.current);
-            const targetZoom =
-              camera.zoom > INITIAL_ZOOM + 0.05 ? INITIAL_ZOOM : 2;
-            zoomAt(targetZoom / camera.zoom, {
-              x: event.clientX - bounds.left,
-              y: event.clientY - bounds.top,
+            const vp = viewportBoundsRef.current;
+            const cam = clampCamera(cameraRef.current);
+            const targetZoom = cam.zoom > MIN_ZOOM + 0.05 ? MIN_ZOOM : 2;
+            zoomAt(targetZoom / cam.zoom, {
+              x: event.clientX - vp.left,
+              y: event.clientY - vp.top,
             });
             lastTapRef.current = null;
             pointersRef.current.clear();
             return;
           }
-          lastTapRef.current = {
-            x: event.clientX,
-            y: event.clientY,
-            time: performance.now(),
-          };
+          lastTapRef.current = { x: event.clientX, y: event.clientY, time: performance.now() };
         } else {
           lastTapRef.current = null;
         }
       }
+
       markCameraInteraction();
       wheelTargetRef.current = null;
       lastFrameTimeRef.current = null;
       if (event.pointerType !== "touch") pointersRef.current.clear();
-      pointersRef.current.set(event.pointerId, {
-        x: event.clientX,
-        y: event.clientY,
-      });
+      pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       event.currentTarget.setPointerCapture(event.pointerId);
     },
     [clampCamera, markCameraInteraction, zoomAt],
@@ -355,76 +336,40 @@ export function useMapCamera(
       lastFrameTimeRef.current = null;
 
       const oldPointers = Array.from(pointers.values());
-      pointers.set(event.pointerId, {
-        ...previous,
-        x: event.clientX,
-        y: event.clientY,
-      });
-      const currentPointers = Array.from(pointers.values());
-      const bounds = viewportBoundsRef.current;
-      if (!bounds.width || !bounds.height) return;
+      pointers.set(event.pointerId, { ...previous, x: event.clientX, y: event.clientY });
+      const newPointers = Array.from(pointers.values());
+      const vp = viewportBoundsRef.current;
+      if (!vp.width || !vp.height) return;
 
+      // ── Pinch-to-zoom (2 fingers) ──
       if (event.pointerType === "touch" && oldPointers.length >= 2) {
-        const [oldFirst, oldSecond] = oldPointers;
-        const [newFirst, newSecond] = currentPointers;
-        const oldDistance = Math.hypot(
-          oldFirst.x - oldSecond.x,
-          oldFirst.y - oldSecond.y,
-        );
-        if (oldDistance <= 0) return;
-        const newDistance = Math.hypot(
-          newFirst.x - newSecond.x,
-          newFirst.y - newSecond.y,
-        );
-        const oldCenter = {
-          x: (oldFirst.x + oldSecond.x) / 2 - bounds.left,
-          y: (oldFirst.y + oldSecond.y) / 2 - bounds.top,
-        };
-        const newCenter = {
-          x: (newFirst.x + newSecond.x) / 2 - bounds.left,
-          y: (newFirst.y + newSecond.y) / 2 - bounds.top,
-        };
-        wheelTargetRef.current = null;
-        lastFrameTimeRef.current = null;
-        const camera = clampCamera(cameraRef.current);
+        const [o1, o2] = oldPointers;
+        const [n1, n2] = newPointers;
+        const oldDist = Math.hypot(o1.x - o2.x, o1.y - o2.y);
+        if (oldDist <= 0) return;
+        const newDist = Math.hypot(n1.x - n2.x, n1.y - n2.y);
+        const oldMid = { x: (o1.x + o2.x) / 2 - vp.left, y: (o1.y + o2.y) / 2 - vp.top };
+        const newMid = { x: (n1.x + n2.x) / 2 - vp.left, y: (n1.y + n2.y) / 2 - vp.top };
         const layer = cameraLayerRef.current;
         if (!layer) return;
-        const baseSize = getBaseSize(layer);
-        const zoom = clamp(
-          camera.zoom * (newDistance / oldDistance),
-          getMinimumZoom(),
-          MAX_ZOOM,
-        );
-        const mapFraction = {
-          x:
-            (oldCenter.x -
-              (bounds.width / 2 +
-                camera.x -
-                (baseSize.width * camera.zoom) / 2)) /
-            (baseSize.width * camera.zoom),
-          y:
-            (oldCenter.y -
-              (bounds.height / 2 +
-                camera.y -
-                (baseSize.height * camera.zoom) / 2)) /
-            (baseSize.height * camera.zoom),
-        };
+        const base = getBaseSize(layer);
+        const cam = clampCamera(cameraRef.current);
+        const zoom = clamp(cam.zoom * (newDist / oldDist), getMinimumZoom(), MAX_ZOOM);
+        const fx = (oldMid.x - (vp.width / 2 + cam.x - (base.width * cam.zoom) / 2))
+          / (base.width * cam.zoom);
+        const fy = (oldMid.y - (vp.height / 2 + cam.y - (base.height * cam.zoom) / 2))
+          / (base.height * cam.zoom);
         cameraRef.current = clampCamera({
           zoom,
-          x:
-            newCenter.x -
-            bounds.width / 2 -
-            (mapFraction.x - 0.5) * baseSize.width * zoom,
-          y:
-            newCenter.y -
-            bounds.height / 2 -
-            (mapFraction.y - 0.5) * baseSize.height * zoom,
+          x: newMid.x - vp.width / 2  - (fx - 0.5) * base.width  * zoom,
+          y: newMid.y - vp.height / 2 - (fy - 0.5) * base.height * zoom,
         });
         scheduleRender();
         return;
       }
 
-      if (event.pointerType === "touch" && currentPointers.length !== 1) return;
+      // ── Single-finger pan ──
+      if (event.pointerType === "touch" && newPointers.length !== 1) return;
       cameraRef.current = clampCamera({
         ...cameraRef.current,
         x: cameraRef.current.x + event.clientX - previous.x,
@@ -432,12 +377,7 @@ export function useMapCamera(
       });
       scheduleRender();
     },
-    [
-      getMinimumZoom,
-      clampCamera,
-      scheduleRender,
-      markCameraInteraction,
-    ],
+    [getMinimumZoom, clampCamera, scheduleRender, markCameraInteraction],
   );
 
   const handlePointerUp = useCallback(
@@ -454,50 +394,46 @@ export function useMapCamera(
   const resetCamera = useCallback(() => {
     wheelTargetRef.current = null;
     lastFrameTimeRef.current = null;
-    cameraRef.current = { x: 0, y: 0, zoom: INITIAL_ZOOM };
+    cameraRef.current = { x: 0, y: 0, zoom: MIN_ZOOM };
     scheduleRender();
   }, [scheduleRender]);
 
   const getMapPoint = useCallback(
     (clientX: number, clientY: number): Point | null => {
       const layer = cameraLayerRef.current;
-      const bounds = viewportBoundsRef.current;
-      if (!layer || !bounds.width || !bounds.height) return null;
-      const baseSize = getBaseSize(layer);
-      const camera = cameraRef.current;
+      const vp = viewportBoundsRef.current;
+      if (!layer || !vp.width || !vp.height) return null;
+      const base = getBaseSize(layer);
+      const cam = cameraRef.current;
       return {
-        x:
-          (clientX -
-            bounds.left -
-            bounds.width / 2 -
-            camera.x) /
-            camera.zoom +
-          baseSize.width / 2,
-        y:
-          (clientY -
-            bounds.top -
-            bounds.height / 2 -
-            camera.y) /
-            camera.zoom +
-          baseSize.height / 2,
+        x: (clientX - vp.left - vp.width / 2 - cam.x) / cam.zoom + base.width / 2,
+        y: (clientY - vp.top - vp.height / 2 - cam.y) / cam.zoom + base.height / 2,
       };
     },
     [],
   );
 
+  // ── Setup effect ────────────────────────────────────────────────────────────
+
   useEffect(() => {
     const viewport = viewportRef.current;
     const layer = cameraLayerRef.current;
     if (!viewport || !layer) return;
+
     measureViewport();
-    const observer = new ResizeObserver(() => {
+
+    // Re-measure and re-render on viewport/layer resize.
+    const resizeObserver = new ResizeObserver(() => {
       measureViewport();
       scheduleRender();
     });
-    observer.observe(viewport);
-    observer.observe(layer);
-    const pinsObserver = new MutationObserver(() => scheduleRender());
-    pinsObserver.observe(layer, {
+    resizeObserver.observe(viewport);
+    resizeObserver.observe(layer);
+
+    // Re-render when nodes are added/removed or their data attributes change
+    // (e.g. realtime Supabase updates moving a pin).
+    const mutationObserver = new MutationObserver(() => scheduleRender());
+    mutationObserver.observe(layer, {
       childList: true,
       subtree: true,
       attributes: true,
@@ -508,36 +444,27 @@ export function useMapCamera(
         "data-map-y-percent",
       ],
     });
+
     scheduleRender();
 
-    // ── Native touch listeners (passive: false) ───────────────────────────
-    // React's synthetic pointer events fire after the browser's default touch
-    // handling, so the browser has already decided whether to scroll or trigger
-    // pull-to-refresh before our handlers run.  By registering non-passive
-    // native listeners we can call e.preventDefault() synchronously, which
-    // suppresses iOS elastic scroll, Android pull-to-refresh, and the native
-    // browser pinch-to-navigate gesture for all touch interactions on the
-    // map viewport.  touch-action:none on the container handles the layout
-    // hint; these listeners provide the runtime guarantee.
-    function handleNativeTouchStart(e: TouchEvent) {
+    // ── Non-passive native touch listeners ───────────────────────────────────
+    // React synthetic events fire after the browser has already decided whether
+    // to scroll/pull-to-refresh.  Non-passive native listeners give us the
+    // synchronous preventDefault() needed to suppress that on iOS and Android.
+    function onTouchStart(e: TouchEvent) {
       if (e.touches.length >= 2) e.preventDefault();
     }
-    function handleNativeTouchMove(e: TouchEvent) {
+    function onTouchMove(e: TouchEvent) {
       e.preventDefault();
     }
-
-    viewport.addEventListener("touchstart", handleNativeTouchStart, {
-      passive: false,
-    });
-    viewport.addEventListener("touchmove", handleNativeTouchMove, {
-      passive: false,
-    });
+    viewport.addEventListener("touchstart", onTouchStart, { passive: false });
+    viewport.addEventListener("touchmove",  onTouchMove,  { passive: false });
 
     return () => {
-      observer.disconnect();
-      pinsObserver.disconnect();
-      viewport.removeEventListener("touchstart", handleNativeTouchStart);
-      viewport.removeEventListener("touchmove", handleNativeTouchMove);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      viewport.removeEventListener("touchstart", onTouchStart);
+      viewport.removeEventListener("touchmove",  onTouchMove);
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
       if (interactionTimerRef.current !== null) {

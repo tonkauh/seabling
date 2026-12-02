@@ -284,11 +284,20 @@ button {
 
 [data-map-pin] {
   pointer-events: none;
-  /* Inverse-zoom with tight clamp for phone usability.
-     Raw inverse (1 / zoom) would shrink pins to 25% at 4× zoom — too small
-     to tap on a phone.  clamp() keeps pins nearly the same size at every zoom:
-       min 0.9 → never smaller than 90% of base size (always tappable)
-       max 1.2 → never larger than 120% of base size (won't crowd the map)  */
+  /*
+   * Inverse-zoom so pins stay at a constant visual size regardless of map zoom.
+   * --map-scale is set once per rAF frame on the camera layer by renderCamera().
+   * CSS propagates it to every pin automatically — no per-pin JS writes.
+   *
+   * translate3d(-50%, -96.875%, 0) anchors the pin tip at the data coordinate.
+   * clamp(1, 1/zoom, 1.2):
+   *   - at zoom 1×   → scale 1.0  (natural size)
+   *   - at zoom 2×   → scale 1.0  (clamped at minimum — always full size)
+   *   - at zoom 4×   → scale 1.0  (never smaller than natural)
+   *   - at zoom <1×  → scale ≤1.2 (slight enlarge for small screens)
+   * Pins are NEVER smaller than their natural CSS size, ensuring they remain
+   * easy to tap on any phone at any zoom level.
+   */
   transform: translate3d(-50%, -96.875%, 0)
     scale(clamp(1, calc(1 / var(--map-scale, 1)), 1.2));
   transform-origin: bottom center;

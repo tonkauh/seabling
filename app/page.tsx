@@ -333,8 +333,16 @@ export default function Home() {
           ref={cameraLayerRef}
           data-map-base-width={canvasStyle.width}
           data-map-base-height={canvasStyle.height}
-          className="absolute inset-0 overflow-hidden"
-          style={{ willChange: "transform" }}
+          className="absolute"
+          style={{
+            width: canvasStyle.width,
+            height: canvasStyle.height,
+            top: "50%",
+            left: "50%",
+            translate: "-50% -50%",
+            willChange: "transform",
+            transformOrigin: "center center",
+          }}
         >
           <MapArtwork
             svgRef={mapSvgRef}
