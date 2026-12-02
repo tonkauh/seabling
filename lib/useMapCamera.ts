@@ -11,6 +11,8 @@ import type {
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
+const MIN_PIN_SCALE = 0.9;
+const MAX_PIN_SCALE = 1.2;
 const DOUBLE_TAP_INTERVAL = 320; // ms
 const DOUBLE_TAP_DISTANCE = 28;  // px
 const WHEEL_EASING_MS = 40;      // exponential easing time constant
@@ -46,27 +48,17 @@ function getBaseSize(layer: HTMLDivElement): Size {
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 /**
- * GPU-compositor camera for the venue map.
+ * Animation-frame canvas camera for the venue map.
  *
  * Rendering strategy
  * ------------------
- * Everything — SVG artwork and all pins — lives inside `cameraLayerRef`.
- * The only DOM write per animation frame is:
- *
- *   layer.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${zoom})`
- *   layer.style.setProperty("--map-scale", zoom)
- *
- * The SVG's viewBox is set once at mount and never touched again, so the
- * browser renders SVG paths at full vector precision regardless of zoom level.
- * Pin positions are set once (percentage-based) when nodes mount; CSS reads
- * `--map-scale` to counter-scale them so they stay the same visual size.
- *
- * Zero layout thrash, zero paint during interaction — the compositor moves the
- * promoted layer entirely on the GPU, identical to how Google Maps works.
+ * The canvas and HTML pins are rendered from the same camera snapshot.
+ * Camera state stays in refs, so active pointer movement does not re-render React.
  */
 export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
   const cameraLayerRef = useRef<HTMLDivElement>(null);
-  const mapSvgRef = useRef<SVGSVGElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const mapImageRef = useRef<HTMLImageElement>(null);
 
   // All camera state lives in a ref — no React re-renders during interaction.
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: INITIAL_ZOOM });
@@ -123,8 +115,7 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
     const base = getBaseSize(layer);
     const vp = viewportBoundsRef.current;
     if (!base.width || !base.height || !vp.width || !vp.height) return INITIAL_ZOOM;
-    // The minimum zoom is whatever makes the canvas exactly fill the viewport.
-    // Since the canvas is 2× viewport size, this works out to ~0.5 on most screens.
+    // Fit the map's aspect-ratio-sized canvas inside the viewport.
     return Math.min(INITIAL_ZOOM, vp.width / base.width, vp.height / base.height);
   }, []);
 
@@ -188,17 +179,14 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
   // ── Render ──────────────────────────────────────────────────────────────────
 
   /**
-   * The only function that writes to the DOM.  It writes exactly two things:
-   *   1. layer.style.transform  — moves the compositor layer (GPU only, no paint)
-   *   2. layer CSS --map-scale  — CSS propagates to pins for inverse scaling
-   *
-   * The SVG viewBox is NEVER touched here.  The SVG always renders at its full
-   * 2400×1792 resolution; the layer transform provides the zoom effect.
+   * Draw the map and position its HTML pins from one camera snapshot so they
+   * remain aligned during pan and pinch gestures.
    */
   const renderCamera = useCallback(() => {
     frameRef.current = null;
     const layer = cameraLayerRef.current;
-    if (!layer) return;
+    const canvas = canvasRef.current;
+    if (!layer || !canvas) return;
 
     let camera = cameraRef.current;
 
@@ -236,14 +224,62 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
     camera = clampCamera(camera);
     cameraRef.current = camera;
 
-    // ── Single GPU-compositor write ──
-    // translate3d keeps the layer on a separate compositor layer (no repaint).
-    // scale(zoom) zooms the entire layer — SVG + pins — in one GPU operation.
-    layer.style.transform = `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.zoom})`;
+    // The canvas and pin coordinates already include camera zoom and pan.
+    // Clear transforms left on this layer by the previous compositor renderer.
+    layer.style.transform = "none";
 
-    // One CSS variable write drives pin counter-scaling via CSS clamp().
-    // No per-pin JS loop needed.
-    layer.style.setProperty("--map-scale", String(camera.zoom));
+    const base = getBaseSize(layer);
+    const pixelRatio = window.devicePixelRatio || 1;
+    const pixelWidth = Math.max(1, Math.round(base.width * pixelRatio));
+    const pixelHeight = Math.max(1, Math.round(base.height * pixelRatio));
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+    }
+
+    const context = canvas.getContext("2d");
+    if (context) {
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      context.clearRect(0, 0, base.width, base.height);
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+
+      const image = mapImageRef.current;
+      if (image?.complete && image.naturalWidth > 0) {
+        context.translate(
+          base.width / 2 + camera.x,
+          base.height / 2 + camera.y,
+        );
+        context.scale(camera.zoom, camera.zoom);
+        context.drawImage(
+          image,
+          -base.width / 2,
+          -base.height / 2,
+          base.width,
+          base.height,
+        );
+      }
+    }
+
+    const pinScale = Math.min(
+      Math.max(1 / camera.zoom, MIN_PIN_SCALE),
+      MAX_PIN_SCALE,
+    );
+    layer.style.setProperty("--pin-scale", String(pinScale));
+    layer.querySelectorAll<HTMLElement>("[data-map-pin]").forEach((pin) => {
+      const xPercent = Number(pin.dataset.mapXPercent);
+      const yPercent = Number(pin.dataset.mapYPercent);
+      if (!Number.isFinite(xPercent) || !Number.isFinite(yPercent)) return;
+
+      const mapX = (xPercent / 100) * base.width;
+      const mapY = (yPercent / 100) * base.height;
+      const screenX =
+        base.width / 2 + camera.x + (mapX - base.width / 2) * camera.zoom;
+      const screenY =
+        base.height / 2 + camera.y + (mapY - base.height / 2) * camera.zoom;
+      pin.style.left = `${screenX}px`;
+      pin.style.top = `${screenY}px`;
+    });
 
     if (wheelTargetRef.current) {
       frameRef.current = requestAnimationFrame(renderCamera);
@@ -434,11 +470,20 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
     resizeObserver.observe(viewport);
     resizeObserver.observe(layer);
 
-    // Re-render when nodes are added/removed (e.g. realtime Supabase updates).
-    // No subtree/attribute watching needed — renderCamera writes only the
-    // layer transform and --map-scale; pin left/top come from CSS percentages.
+    // Re-render when pins are added, removed, or their stored coordinates change.
     const mutationObserver = new MutationObserver(() => scheduleRender());
-    mutationObserver.observe(layer, { childList: true });
+    mutationObserver.observe(layer, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-map-x-percent", "data-map-y-percent"],
+    });
+
+    function handleWindowResize() {
+      measureViewport();
+      scheduleRender();
+    }
+    window.addEventListener("resize", handleWindowResize);
 
     scheduleRender();
 
@@ -458,6 +503,7 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
     return () => {
       resizeObserver.disconnect();
       mutationObserver.disconnect();
+      window.removeEventListener("resize", handleWindowResize);
       viewport.removeEventListener("touchstart", onTouchStart);
       viewport.removeEventListener("touchmove",  onTouchMove);
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
@@ -473,7 +519,9 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
 
   return {
     cameraLayerRef,
-    mapSvgRef,
+    canvasRef,
+    mapImageRef,
+    onMapImageLoad: scheduleRender,
     viewportProps: {
       onWheel: handleWheel,
       onPointerDown: handlePointerDown,

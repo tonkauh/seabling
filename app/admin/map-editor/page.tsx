@@ -89,7 +89,9 @@ export default function MapEditorPage() {
   const { viewportRef, canvasStyle } = useMapCanvasSize();
   const {
     cameraLayerRef,
-    mapSvgRef,
+    canvasRef,
+    mapImageRef,
+    onMapImageLoad,
     viewportProps,
     resetCamera,
     getMapPoint,
@@ -1441,6 +1443,8 @@ export default function MapEditorPage() {
             left: "50%",
             translate: "-50% -50%",
             transformOrigin: "center center",
+            willChange: "transform",
+            contain: "strict",
           }}
           role="group"
           aria-label="SEABLING venue map. Drag pins to adjust their positions."
@@ -1449,7 +1453,9 @@ export default function MapEditorPage() {
           onPointerCancel={handlePointerUp}
         >
           <MapArtwork
-            svgRef={mapSvgRef}
+            canvasRef={canvasRef}
+            imageRef={mapImageRef}
+            onImageLoad={onMapImageLoad}
             onError={setError}
             className="absolute inset-0 h-full w-full"
           />
@@ -1672,6 +1678,15 @@ export default function MapEditorPage() {
           </button>
         )}
       </header>
+
+      {isUnlocked && editorPanelExpanded && (
+        <button
+          className="absolute inset-0 z-[25] bg-transparent md:hidden"
+          type="button"
+          aria-label="Collapse editor panel"
+          onClick={() => setEditorPanelExpanded(false)}
+        />
+      )}
 
       {isUnlocked && (
         <aside

@@ -285,17 +285,11 @@ button {
 [data-map-pin] {
   pointer-events: none;
   /*
-   * Inverse-zoom so pins stay at a constant visual size regardless of map zoom.
-   * --map-scale is set once per rAF frame on the camera layer by renderCamera().
-   * CSS propagates it to every pin automatically — no per-pin JS writes.
-   *
-   * translate3d(-50%, -96.875%, 0) anchors the pin tip at the data coordinate.
-   * clamp(0.5, 1/zoom, 2.2):
-   *   - zoom out → pin grows up to 2.2× (stays visible and tappable)
-   *   - zoom in  → pin shrinks down to 0.5× (stays proportional to map)
+   * The inherited --pin-scale is clamped from the current camera zoom.
+   * The translation anchors the marker tip at the data coordinate.
    */
   transform: translate3d(-50%, -96.875%, 0)
-    scale(clamp(0.5, calc(1 / var(--map-scale, 1)), 2.2));
+    scale(var(--pin-scale, 1));
   transform-origin: bottom center;
 }
 

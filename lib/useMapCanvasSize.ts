@@ -5,10 +5,8 @@ import type { CSSProperties } from "react";
 
 export const MAP_ASPECT_RATIO = 2400 / 1792;
 
-// The canvas layer is rendered at this multiple of the viewport's short side.
-// 1.0 is sufficient because we removed will-change from the camera layer,
-// so the browser re-renders the SVG at whatever scale the transform produces.
-// A higher value wastes GPU memory and causes more paint work on mobile.
+// The canvas CSS size follows the map aspect ratio. Its backing store is
+// independently scaled by devicePixelRatio in the camera renderer.
 const CANVAS_SCALE = 1;
 
 export function useMapCanvasSize() {

@@ -30,7 +30,9 @@ export default function Home() {
   const { viewportRef, canvasStyle } = useMapCanvasSize();
   const {
     cameraLayerRef,
-    mapSvgRef,
+    canvasRef,
+    mapImageRef,
+    onMapImageLoad,
     viewportProps,
     resetCamera,
   } = useMapCamera(viewportRef);
@@ -342,10 +344,13 @@ export default function Home() {
             translate: "-50% -50%",
             transformOrigin: "center center",
             willChange: "transform",
+            contain: "strict",
           }}
         >
           <MapArtwork
-            svgRef={mapSvgRef}
+            canvasRef={canvasRef}
+            imageRef={mapImageRef}
+            onImageLoad={onMapImageLoad}
             onError={setError}
             className="absolute inset-0 h-full w-full"
           />
@@ -363,7 +368,10 @@ export default function Home() {
                 left: `${node.x_percent}%`,
                 top: `${node.y_percent}%`,
               }}
-              onClick={() => setSelectedNodeId(node.id)}
+              onClick={() => {
+                setNavigationOpen(false);
+                setSelectedNodeId(node.id);
+              }}
               aria-label={`Open ${node.label}`}
               aria-pressed={selectedNodeId === node.id}
             >
@@ -426,7 +434,10 @@ export default function Home() {
           aria-label="Open map navigation"
           aria-expanded={navigationOpen}
           aria-controls="map-navigation"
-          onClick={() => setNavigationOpen(true)}
+          onClick={() => {
+            setSelectedNodeId(null);
+            setNavigationOpen(true);
+          }}
         >
           <span className="seabling-brand__menu-icon" aria-hidden="true">
             <span />
@@ -528,21 +539,29 @@ export default function Home() {
       )}
 
       {selectedNode && (
-        <MapNodeDrawer
-          node={selectedNode}
-          pinNumber={
-            selectedNode.pin_number ??
-            nodes.findIndex((node) => node.id === selectedNode.id) + 1
-          }
-          dragOffset={sheetDragOffset}
-          isDragging={isDraggingSheet}
-          onClose={() => setSelectedNodeId(null)}
-          onHandlePointerDown={handleSheetPointerDown}
-          onHandlePointerMove={handleSheetPointerMove}
-          onHandlePointerUp={finishSheetDrag}
-          onHandlePointerCancel={cancelSheetDrag}
-          onHandleClick={handleSheetClick}
-        />
+        <>
+          <button
+            className="absolute inset-0 z-10 cursor-default bg-transparent"
+            type="button"
+            aria-label="Close location details"
+            onClick={() => setSelectedNodeId(null)}
+          />
+          <MapNodeDrawer
+            node={selectedNode}
+            pinNumber={
+              selectedNode.pin_number ??
+              nodes.findIndex((node) => node.id === selectedNode.id) + 1
+            }
+            dragOffset={sheetDragOffset}
+            isDragging={isDraggingSheet}
+            onClose={() => setSelectedNodeId(null)}
+            onHandlePointerDown={handleSheetPointerDown}
+            onHandlePointerMove={handleSheetPointerMove}
+            onHandlePointerUp={finishSheetDrag}
+            onHandlePointerCancel={cancelSheetDrag}
+            onHandleClick={handleSheetClick}
+          />
+        </>
       )}
 
       {registrationReady && !isRegistered && (

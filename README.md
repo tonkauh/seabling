@@ -121,9 +121,10 @@ the table. Anyone with the app's public key can inspect those credentials or
 edit map positions. Do not use this configuration for private or production
 data; revoke the anon grants and policies after the event.
 
-The visitor and admin maps use the vector source at
-`public/models/Untitled-4.svg` to keep map details crisp while zooming. A
-compressed JPEG version is also available at `public/models/Untitled-4.jpg`.
+The visitor and admin maps render `public/map-4k.png` on a high-DPI canvas. It
+is rasterized from the vector master at `public/models/Untitled-4.svg`; keep the
+SVG as the source of truth when updating the map. A compressed JPEG version is
+also available at `public/models/Untitled-4.jpg`.
 
 ## Run locally
 
