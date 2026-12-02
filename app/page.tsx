@@ -5,6 +5,7 @@ import type { FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { isMapNode, supabase } from "@/lib/supabaseClient";
 import type { MapNode } from "@/lib/supabaseClient";
 import MapNodeIcon from "@/components/MapNodeIcon";
+import MapArtwork from "@/components/MapArtwork";
 import Image from "next/image";
 import MapControls from "@/components/MapControls";
 import { useMapCanvasSize } from "@/lib/useMapCanvasSize";
@@ -29,6 +30,7 @@ export default function Home() {
   const { viewportRef, canvasStyle } = useMapCanvasSize();
   const {
     cameraLayerRef,
+    mapSvgRef,
     viewportProps,
     resetCamera,
   } = useMapCamera(viewportRef);
@@ -327,75 +329,77 @@ export default function Home() {
           ref={cameraLayerRef}
           data-map-base-width={canvasStyle.width}
           data-map-base-height={canvasStyle.height}
-          className="relative shrink-0 overflow-hidden"
-          style={{
-            ...canvasStyle,
-            transformOrigin: "center",
-          }}
+          className="absolute inset-0 overflow-hidden"
         >
-          <div
-            className="absolute inset-0 bg-contain bg-center bg-no-repeat"
-            style={{ backgroundImage: 'url("/models/Untitled-4.svg")' }}
-            role="img"
-            aria-label="SEABLING festival venue map"
+          <MapArtwork
+            svgRef={mapSvgRef}
+            onError={setError}
+            className="absolute inset-0 h-full w-full"
           />
           {nodes.map((node, index) => (
             <button
               key={node.id}
               type="button"
               data-map-pin
+              data-map-x-percent={node.x_percent}
+              data-map-y-percent={node.y_percent}
               className={`absolute z-10 ${
                 selectedNodeId === node.id ? "z-20" : ""
               }`}
               style={{
                 left: `${node.x_percent}%`,
                 top: `${node.y_percent}%`,
-                transform: "translate3d(-50%, -100%, 0)",
+                transform: "translate3d(-50%, -96.875%, 0)",
               }}
               onClick={() => setSelectedNodeId(node.id)}
               aria-label={`Open ${node.label}`}
               aria-pressed={selectedNodeId === node.id}
             >
-              <span
-                className="map-node-pin__marker relative block h-12 w-10"
-                aria-hidden="true"
-              >
-                <span className="map-node-pin__shadow" />
-                <span className="map-node-pin__body">
-                  <svg viewBox="0 0 40 48" focusable="false">
-                    <path d="M20 46.5C16.2 40.7 2.5 27.1 2.5 17.5a17.5 17.5 0 1 1 35 0c0 9.6-13.7 23.2-17.5 29Z" />
-                  </svg>
-                  <svg
-                    className="map-node-pin__flower"
-                    viewBox="0 0 16 16"
-                    focusable="false"
-                  >
-                    <circle cx="8" cy="2.6" r="2.2" />
-                    <circle cx="12.2" cy="5.7" r="2.2" />
-                    <circle cx="10.6" cy="10.6" r="2.2" />
-                    <circle cx="5.4" cy="10.6" r="2.2" />
-                    <circle cx="3.8" cy="5.7" r="2.2" />
-                    <circle
-                      className="map-node-pin__flower-center"
-                      cx="8"
-                      cy="7"
-                      r="2"
-                    />
-                  </svg>
-                  <span className="map-node-pin__symbol">
-                    <MapNodeIcon name={node.icon} className="map-node-pin__icon" />
-                    <span className="map-node-pin__number">
-                      {node.pin_number ?? index + 1}
+              <span className="map-node-pin__content" data-map-pin-content>
+                <span
+                  className="map-node-pin__marker relative block h-12 w-10"
+                  aria-hidden="true"
+                >
+                  <span className="map-node-pin__shadow" />
+                  <span className="map-node-pin__body">
+                    <svg viewBox="0 0 40 48" focusable="false">
+                      <path d="M20 46.5C16.2 40.7 2.5 27.1 2.5 17.5a17.5 17.5 0 1 1 35 0c0 9.6-13.7 23.2-17.5 29Z" />
+                    </svg>
+                    <svg
+                      className="map-node-pin__flower"
+                      viewBox="0 0 16 16"
+                      focusable="false"
+                    >
+                      <circle cx="8" cy="2.6" r="2.2" />
+                      <circle cx="12.2" cy="5.7" r="2.2" />
+                      <circle cx="10.6" cy="10.6" r="2.2" />
+                      <circle cx="5.4" cy="10.6" r="2.2" />
+                      <circle cx="3.8" cy="5.7" r="2.2" />
+                      <circle
+                        className="map-node-pin__flower-center"
+                        cx="8"
+                        cy="7"
+                        r="2"
+                      />
+                    </svg>
+                    <span className="map-node-pin__symbol">
+                      <MapNodeIcon
+                        name={node.icon}
+                        className="map-node-pin__icon"
+                      />
+                      <span className="map-node-pin__number">
+                        {node.pin_number ?? index + 1}
+                      </span>
                     </span>
                   </span>
                 </span>
-              </span>
-              <span
-                className={`map-node-pin__label ${
-                  node.x_percent > 55 ? "map-node-pin__label--left" : ""
-                }`}
-              >
-                {node.label}
+                <span
+                  className={`map-node-pin__label ${
+                    node.x_percent > 55 ? "map-node-pin__label--left" : ""
+                  }`}
+                >
+                  {node.label}
+                </span>
               </span>
             </button>
           ))}

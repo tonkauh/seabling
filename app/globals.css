@@ -282,10 +282,43 @@ button {
   border-right: 1px solid rgba(198, 155, 72, 0.48);
 }
 
+[data-map-pin] {
+  pointer-events: none;
+  transform-origin: bottom center;
+}
+
+.map-node-pin__content {
+  position: relative;
+  display: block;
+  pointer-events: auto;
+  transform-origin: bottom center;
+}
+
 [data-map-pin]:hover,
 [data-map-pin]:focus-visible,
 [data-map-pin][aria-pressed="true"] {
   z-index: 30;
+}
+
+[data-camera-active] [data-map-pin],
+[data-camera-active] [data-map-pin] * {
+  transition: none !important;
+}
+
+[data-camera-active] [data-map-pin] .map-node-pin__marker::before,
+[data-camera-active] [data-map-pin] .map-pin__pulse {
+  animation: none !important;
+  opacity: 0 !important;
+}
+
+[data-camera-active] [data-map-pin] .map-node-pin__body > svg {
+  animation: none !important;
+  filter: drop-shadow(0 2px 2px rgba(38, 61, 53, 0.28));
+}
+
+[data-camera-active] [data-map-pin] .map-node-pin__flower,
+[data-camera-active] [data-map-pin] .map-node-pin__shadow {
+  filter: none;
 }
 
 [data-map-pin]:hover .map-node-pin__label,
