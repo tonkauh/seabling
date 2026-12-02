@@ -231,11 +231,14 @@ export function useMapCamera(
       "viewBox",
       `${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`,
     );
-    // Inverse scale keeps every pin at a constant visual size regardless of zoom
-    // level.  At zoom 1 scale(1/1)=1× — no change.  At zoom 4 scale(0.25) —
-    // the pin shrinks back to its original CSS pixel footprint so it stays
-    // crisp and correctly anchored to its point on the map.
-    const pinScale = 1 / camera.zoom;
+
+    // Write the current zoom once to the camera layer as a CSS custom property.
+    // Every [data-map-pin] reads --map-scale via CSS to apply the inverse scale
+    // (scale(calc(1 / var(--map-scale)))), so a single property write here
+    // replaces N per-pin style.transform writes — zero per-pin JS overhead at
+    // any node count.
+    layer.style.setProperty("--map-scale", String(camera.zoom));
+
     layer.querySelectorAll<HTMLElement>("[data-map-pin]").forEach((pin) => {
       const xPercent = Number(pin.dataset.mapXPercent);
       const yPercent = Number(pin.dataset.mapYPercent);
@@ -244,11 +247,6 @@ export function useMapCamera(
       const mapY = MAP_VIEWBOX.y + (yPercent / 100) * MAP_VIEWBOX.height;
       pin.style.left = `${((mapX - viewBox.x) / viewBox.width) * viewport.width}px`;
       pin.style.top = `${((mapY - viewBox.y) / viewBox.height) * viewport.height}px`;
-      // Keep the bottom-centre anchor point stationary while scaling.
-      // The pin's initial CSS transform is translate3d(-50%, -96.875%, 0);
-      // we prepend the inverse-zoom scale around that same origin so the tip
-      // of the pin stays exactly on the map coordinate.
-      pin.style.transform = `translate3d(-50%, -96.875%, 0) scale(${pinScale})`;
     });
 
     if (wheelTargetRef.current) {
@@ -518,16 +516,14 @@ export function useMapCamera(
     // pull-to-refresh before our handlers run.  By registering non-passive
     // native listeners we can call e.preventDefault() synchronously, which
     // suppresses iOS elastic scroll, Android pull-to-refresh, and the native
-    // browser pinch-to-navigate gesture during a two-finger interaction.
-    //
-    // We only block when two or more fingers are on screen; single-finger
-    // scroll suppression is handled by the `touch-action: none` CSS already
-    // applied to the viewport container in page.tsx.
+    // browser pinch-to-navigate gesture for all touch interactions on the
+    // map viewport.  touch-action:none on the container handles the layout
+    // hint; these listeners provide the runtime guarantee.
     function handleNativeTouchStart(e: TouchEvent) {
       if (e.touches.length >= 2) e.preventDefault();
     }
     function handleNativeTouchMove(e: TouchEvent) {
-      if (e.touches.length >= 2) e.preventDefault();
+      e.preventDefault();
     }
 
     viewport.addEventListener("touchstart", handleNativeTouchStart, {

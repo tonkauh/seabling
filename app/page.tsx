@@ -322,7 +322,11 @@ export default function Home() {
       <div
         ref={viewportRef}
         className="absolute inset-0 grid place-items-center overflow-hidden"
-        style={{ touchAction: "none", overscrollBehavior: "none" }}
+        style={{
+          touchAction: "none",
+          userSelect: "none",
+          overscrollBehavior: "none",
+        }}
         {...viewportProps}
       >
         <div
@@ -330,6 +334,7 @@ export default function Home() {
           data-map-base-width={canvasStyle.width}
           data-map-base-height={canvasStyle.height}
           className="absolute inset-0 overflow-hidden"
+          style={{ willChange: "transform" }}
         >
           <MapArtwork
             svgRef={mapSvgRef}
@@ -349,7 +354,6 @@ export default function Home() {
               style={{
                 left: `${node.x_percent}%`,
                 top: `${node.y_percent}%`,
-                transform: "translate3d(-50%, -96.875%, 0)",
               }}
               onClick={() => setSelectedNodeId(node.id)}
               aria-label={`Open ${node.label}`}
