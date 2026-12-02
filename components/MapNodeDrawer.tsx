@@ -31,6 +31,7 @@ const CATEGORY_LABELS = {
   workshop: "Workshop",
   sponsor: "Sponsor",
   info: "Information",
+  show: "Show",
 } as const;
 
 function getCategoryLabel(node: MapNode) {

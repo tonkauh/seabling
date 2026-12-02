@@ -9,6 +9,7 @@ export const MAP_NODE_ICON_OPTIONS: {
   { value: "venue", label: "Venue" },
   { value: "ticket", label: "Entry" },
   { value: "workshop", label: "Workshop" },
+  { value: "show", label: "Show" },
   { value: "sponsor", label: "Sponsor" },
   { value: "info", label: "Info" },
 ];
@@ -67,6 +68,12 @@ export default function MapNodeIcon({ name = "palm", className }: Props) {
         <>
           <circle cx="12" cy="12" r="9" />
           <path d="M12 11v5M12 8h.01" />
+        </>
+      )}
+      {icon === "show" && (
+        <>
+          <path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3Z" />
+          <path d="M19 10a7 7 0 0 1-14 0M12 19v3M8 22h8" />
         </>
       )}
       {icon === "palm" && (

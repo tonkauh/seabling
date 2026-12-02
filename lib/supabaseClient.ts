@@ -7,7 +7,8 @@ export type MapNodeIcon =
   | "ticket"
   | "workshop"
   | "sponsor"
-  | "info";
+  | "info"
+  | "show";
 
 export type AgendaItem = {
   time: string;
@@ -24,6 +25,7 @@ const MAP_NODE_ICONS: MapNodeIcon[] = [
   "workshop",
   "sponsor",
   "info",
+  "show",
 ];
 
 export type MapNode = {

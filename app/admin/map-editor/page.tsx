@@ -262,7 +262,7 @@ export default function MapEditorPage() {
   );
 
   const positionFromPointer = useCallback(
-    (event: PointerEvent<HTMLButtonElement>): Coordinates | null => {
+    (event: PointerEvent<Element>): Coordinates | null => {
       const canvas = cameraLayerRef.current;
       if (!canvas) return null;
       const point = getMapPoint(event.clientX, event.clientY);
@@ -290,11 +290,13 @@ export default function MapEditorPage() {
     event: PointerEvent<HTMLButtonElement>,
     nodeId: string,
   ) {
+    if (event.button !== 0) return;
     const node = nodes.find((item) => item.id === nodeId);
     const pointerPosition = positionFromPointer(event);
     if (!node || !pointerPosition) return;
 
     event.preventDefault();
+    event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
       nodeId,
@@ -308,13 +310,13 @@ export default function MapEditorPage() {
     setSelectedNodeId(nodeId);
   }
 
-  function handlePointerMove(event: PointerEvent<HTMLButtonElement>) {
+  function handlePointerMove(event: PointerEvent<Element>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
 
     if (
       !drag.didMove &&
-      Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 3
+      Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 8
     ) {
       return;
     }
@@ -332,7 +334,7 @@ export default function MapEditorPage() {
     }
   }
 
-  function handlePointerUp(event: PointerEvent<HTMLButtonElement>) {
+  function handlePointerUp(event: PointerEvent<Element>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
 
@@ -350,8 +352,9 @@ export default function MapEditorPage() {
       }
     }
     dragRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+    // Release capture if the element still holds it
+    if ("releasePointerCapture" in event.currentTarget) {
+      try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* already released */ }
     }
   }
 
@@ -1012,7 +1015,7 @@ export default function MapEditorPage() {
         )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <div className="grid gap-3">
         {nodes.length > 0 && (
           <label className="grid gap-1.5 text-xs font-semibold text-stone-600">
             Selected location
@@ -1029,14 +1032,6 @@ export default function MapEditorPage() {
             </select>
           </label>
         )}
-        <button
-          className="min-h-12 rounded-xl border border-emerald-800/20 bg-emerald-50 px-4 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-50"
-          disabled={saving || loading}
-          onClick={() => void addPin()}
-          type="button"
-        >
-          + Add pin
-        </button>
       </div>
 
       {loading ? (
@@ -1067,11 +1062,11 @@ export default function MapEditorPage() {
             <legend className="text-xs font-semibold text-stone-600">
               Pin icon
             </legend>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-1.5">
               {MAP_NODE_ICON_OPTIONS.map((option) => (
                 <button
                   key={option.value}
-                  className={`grid min-h-[4.25rem] place-items-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-semibold transition ${
+                  className={`grid place-items-center gap-1 rounded-xl border px-1 py-2.5 text-[10px] font-semibold leading-tight transition ${
                     (selectedNode.icon ?? "palm") === option.value
                       ? "border-emerald-700 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-700/15"
                       : "border-stone-200 bg-white text-stone-600 hover:border-emerald-600/50 hover:bg-emerald-50/60"
@@ -1080,8 +1075,8 @@ export default function MapEditorPage() {
                   aria-pressed={(selectedNode.icon ?? "palm") === option.value}
                   onClick={() => updateIcon(selectedNode.id, option.value)}
                 >
-                  <MapNodeIcon name={option.value} className="size-5" />
-                  <span>{option.label}</span>
+                  <MapNodeIcon name={option.value} className="size-5 shrink-0" />
+                  <span className="w-full truncate text-center">{option.label}</span>
                 </button>
               ))}
             </div>
@@ -1174,28 +1169,6 @@ export default function MapEditorPage() {
               />
             </label>
           </div>
-
-          <label className="grid gap-1.5 text-xs font-semibold text-stone-600">
-            Extra carousel image URLs
-            <textarea
-              className="min-h-24 w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-normal leading-relaxed text-[#263d35] outline-none transition placeholder:text-stone-400 focus:border-emerald-700 focus:ring-4 focus:ring-emerald-800/10"
-              rows={3}
-              placeholder={"Paste one public image URL per line"}
-              value={(selectedNode.images ?? []).join("\n")}
-              onChange={(event) =>
-                updateFeedDetails(selectedNode.id, {
-                  images: event.target.value
-                    .split("\n")
-                    .map((url) => url.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-            <span className="font-normal text-stone-400">
-              The uploaded location photo is included automatically. Add public
-              image URLs above to show more slides.
-            </span>
-          </label>
 
           <section className="grid gap-3" aria-labelledby="editor-agenda-title">
             <div className="flex items-center justify-between gap-3">
@@ -1449,17 +1422,32 @@ export default function MapEditorPage() {
     <main className="seabling-theme seabling-theme--editor relative h-dvh w-full overflow-hidden bg-[#e7ece5] text-[#263d35]">
       <div
         ref={viewportRef}
-        className="absolute inset-0 grid place-items-center overflow-hidden md:right-80"
-        style={{ touchAction: "none", overscrollBehavior: "none" }}
+        className="absolute inset-x-0 top-0 grid place-items-center overflow-hidden [bottom:calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:right-80"
+        style={{
+          touchAction: "none",
+          userSelect: "none",
+          overscrollBehavior: "none",
+        }}
         {...viewportProps}
       >
         <div
           ref={cameraLayerRef}
           data-map-base-width={canvasStyle.width}
           data-map-base-height={canvasStyle.height}
-          className="absolute inset-0 overflow-hidden"
+          className="absolute"
+          style={{
+            width: canvasStyle.width,
+            height: canvasStyle.height,
+            top: "50%",
+            left: "50%",
+            translate: "-50% -50%",
+            transformOrigin: "center center",
+          }}
           role="group"
           aria-label="SEABLING venue map. Drag pins to adjust their positions."
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
         >
           <MapArtwork
             svgRef={mapSvgRef}
@@ -1471,20 +1459,17 @@ export default function MapEditorPage() {
               key={node.id}
               type="button"
               data-map-pin
+              data-map-pin-editor
               data-map-x-percent={node.x_percent}
               data-map-y-percent={node.y_percent}
               onClick={() => setSelectedNodeId(node.id)}
               onPointerDown={(event) => handlePointerDown(event, node.id)}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              className={`absolute z-10 flex touch-none flex-col items-center whitespace-nowrap ${
+              className={`absolute z-10 touch-none ${
                 selectedNodeId === node.id ? "z-20" : ""
               }`}
               style={{
                 left: `${node.x_percent}%`,
                 top: `${node.y_percent}%`,
-                transform: "translate3d(-50%, -96.875%, 0)",
               }}
               aria-label={`Drag to move ${node.label}`}
               aria-pressed={selectedNodeId === node.id}
@@ -1539,10 +1524,24 @@ export default function MapEditorPage() {
           ))}
         </div>
         {isUnlocked && (
-          <MapControls
-            className="map-controls--editor"
-            onReset={resetCamera}
-          />
+          <>
+            <MapControls
+              className="map-controls--editor"
+              onReset={resetCamera}
+            />
+            <button
+              className="absolute bottom-[max(5.5rem,calc(4.5rem+env(safe-area-inset-bottom)))] right-[max(23px,env(safe-area-inset-right))] z-10 flex min-h-12 items-center gap-2 rounded-full border border-emerald-700/30 bg-emerald-800 px-4 text-sm font-semibold text-white shadow-lg shadow-emerald-950/20 transition hover:bg-emerald-700 disabled:opacity-50 md:bottom-[max(1.5rem,env(safe-area-inset-bottom))]"
+              disabled={saving || loading}
+              onClick={() => void addPin()}
+              type="button"
+              aria-label="Add new pin"
+            >
+              <svg viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 4v12M4 10h12" />
+              </svg>
+              Add pin
+            </button>
+          </>
         )}
       </div>
 
