@@ -10,10 +10,14 @@ import type {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 4;
+const MAX_ZOOM = 2;
 const DOUBLE_TAP_INTERVAL = 320; // ms
 const DOUBLE_TAP_DISTANCE = 28;  // px
 const WHEEL_EASING_MS = 40;      // exponential easing time constant
+
+// Initial zoom matches the canvas scale set in useMapCanvasSize (canvas is 2×
+// viewport size), so the map fits the viewport exactly on first load.
+const INITIAL_ZOOM = 0.5;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -66,7 +70,7 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
   const mapSvgRef = useRef<SVGSVGElement>(null);
 
   // All camera state lives in a ref — no React re-renders during interaction.
-  const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: MIN_ZOOM });
+  const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: INITIAL_ZOOM });
 
   const viewportBoundsRef = useRef<ViewportBounds>({
     left: 0,
@@ -116,12 +120,13 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
 
   const getMinimumZoom = useCallback(() => {
     const layer = cameraLayerRef.current;
-    if (!layer) return MIN_ZOOM;
+    if (!layer) return INITIAL_ZOOM;
     const base = getBaseSize(layer);
     const vp = viewportBoundsRef.current;
-    if (!base.width || !base.height || !vp.width || !vp.height) return MIN_ZOOM;
-    // Allow zooming out just enough to see the full map, but never below MIN_ZOOM.
-    return Math.min(MIN_ZOOM, vp.width / base.width, vp.height / base.height);
+    if (!base.width || !base.height || !vp.width || !vp.height) return INITIAL_ZOOM;
+    // The minimum zoom is whatever makes the canvas exactly fill the viewport.
+    // Since the canvas is 2× viewport size, this works out to ~0.5 on most screens.
+    return Math.min(INITIAL_ZOOM, vp.width / base.width, vp.height / base.height);
   }, []);
 
   // ── Camera clamping ─────────────────────────────────────────────────────────
@@ -133,7 +138,7 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
     const base = getBaseSize(layer);
     if (!base.width || !base.height || !vp.width || !vp.height) return camera;
 
-    const minZoom = Math.min(MIN_ZOOM, vp.width / base.width, vp.height / base.height);
+    const minZoom = Math.min(INITIAL_ZOOM, vp.width / base.width, vp.height / base.height);
     const zoom = clamp(camera.zoom, minZoom, MAX_ZOOM);
 
     // At a given zoom, the scaled layer is base*zoom pixels wide/tall.
@@ -300,7 +305,7 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
           ) {
             const vp = viewportBoundsRef.current;
             const cam = clampCamera(cameraRef.current);
-            const targetZoom = cam.zoom > MIN_ZOOM + 0.05 ? MIN_ZOOM : 2;
+            const targetZoom = cam.zoom > INITIAL_ZOOM + 0.05 ? INITIAL_ZOOM : INITIAL_ZOOM * 2;
             zoomAt(targetZoom / cam.zoom, {
               x: event.clientX - vp.left,
               y: event.clientY - vp.top,
@@ -394,7 +399,7 @@ export function useMapCamera(viewportRef: RefObject<HTMLDivElement | null>) {
   const resetCamera = useCallback(() => {
     wheelTargetRef.current = null;
     lastFrameTimeRef.current = null;
-    cameraRef.current = { x: 0, y: 0, zoom: MIN_ZOOM };
+    cameraRef.current = { x: 0, y: 0, zoom: INITIAL_ZOOM };
     scheduleRender();
   }, [scheduleRender]);
 

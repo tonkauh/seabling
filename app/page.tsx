@@ -223,7 +223,7 @@ export default function Home() {
 
       const result = Array.from(mergedNodes.values());
       setNodes(result);
-      setSelectedNodeId(result[0]?.id ?? null);
+      setSelectedNodeId(null);
       setLoading(false);
     })().catch((queryError: unknown) => {
       if (!active) return;
@@ -340,7 +340,6 @@ export default function Home() {
             top: "50%",
             left: "50%",
             translate: "-50% -50%",
-            willChange: "transform",
             transformOrigin: "center center",
           }}
         >

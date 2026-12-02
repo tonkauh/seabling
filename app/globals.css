@@ -299,7 +299,7 @@ button {
    * easy to tap on any phone at any zoom level.
    */
   transform: translate3d(-50%, -96.875%, 0)
-    scale(clamp(1, calc(1 / var(--map-scale, 1)), 1.2));
+    scale(clamp(0.5, calc(1 / var(--map-scale, 1)), 2.2));
   transform-origin: bottom center;
 }
 
