@@ -16,6 +16,8 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in
 | `label` | `text` | Pin label |
 | `description` | `text` | Visitor-facing location details |
 | `image_url` | `text` | Optional public location photo URL |
+| `icon` | `text` | Pin symbol: `palm`, `food`, `venue`, `ticket`, `workshop`, `sponsor`, or `info` |
+| `pin_number` | `integer` | Custom pin number from 0 to 999 |
 | `x_percent` | `double precision` | Between 0 and 100 |
 | `y_percent` | `double precision` | Between 0 and 100 |
 
@@ -30,6 +32,13 @@ The editor accepts JPG, PNG, and WebP files up to 5 MB. Images in this bucket
 are public so visitors can view them; anonymous uploads and deletes are
 restricted to this bucket, consistent with the event map's public editor
 permissions.
+
+Apply `supabase/migrations/20261201000800_map_node_icons.sql` to add the
+themed pin icon field. Choose an icon for each location in the map editor;
+custom location names are independent of the selected icon.
+
+Apply `supabase/migrations/20261201000900_map_node_pin_numbers.sql` to add
+custom pin numbers. Each pin displays its icon and number together.
 
 Enable row-level security and allow the public anon role to read and edit map
 coordinates for this one-off event:

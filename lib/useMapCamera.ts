@@ -96,13 +96,13 @@ export function useMapCamera(
     const camera = clampCamera(cameraRef.current);
     cameraRef.current = camera;
     const baseSize = getBaseSize(layer);
-    layer.style.width = `${baseSize.width * camera.zoom}px`;
-    layer.style.height = `${baseSize.height * camera.zoom}px`;
     const viewportBounds = viewport.getBoundingClientRect();
-    const centerX = viewportBounds.width / 2 - layer.offsetLeft - layer.offsetWidth / 2;
-    const centerY = viewportBounds.height / 2 - layer.offsetTop - layer.offsetHeight / 2;
+    const centerX =
+      viewportBounds.width / 2 - layer.offsetLeft - baseSize.width / 2;
+    const centerY =
+      viewportBounds.height / 2 - layer.offsetTop - baseSize.height / 2;
     layer.style.transform =
-      `translate3d(${camera.x + centerX}px, ${camera.y + centerY}px, 0)`;
+      `translate3d(${camera.x + centerX}px, ${camera.y + centerY}px, 0) scale(${camera.zoom})`;
     layer.querySelectorAll<HTMLElement>("[data-map-pin]").forEach((pin) => {
       const pinScale = clamp(
         1 / camera.zoom,
@@ -127,14 +127,23 @@ export function useMapCamera(
       const camera = clampCamera(cameraRef.current);
       const zoom = clamp(camera.zoom * factor, getMinimumZoom(), MAX_ZOOM);
       const point = anchor ?? { x: bounds.width / 2, y: bounds.height / 2 };
-      const layerBounds = cameraLayerRef.current?.getBoundingClientRect();
       const baseSize = cameraLayerRef.current
         ? getBaseSize(cameraLayerRef.current)
         : null;
-      if (!layerBounds || !baseSize) return;
+      if (!baseSize || !baseSize.width || !baseSize.height) return;
       const mapFraction = {
-        x: (point.x + bounds.left - layerBounds.left) / layerBounds.width,
-        y: (point.y + bounds.top - layerBounds.top) / layerBounds.height,
+        x:
+          (point.x -
+            (bounds.width / 2 +
+              camera.x -
+              (baseSize.width * camera.zoom) / 2)) /
+          (baseSize.width * camera.zoom),
+        y:
+          (point.y -
+            (bounds.height / 2 +
+              camera.y -
+              (baseSize.height * camera.zoom) / 2)) /
+          (baseSize.height * camera.zoom),
       };
 
       cameraRef.current = clampCamera({
@@ -291,7 +300,6 @@ export function useMapCamera(
     if (!viewport || !layer) return;
     const observer = new ResizeObserver(() => scheduleRender());
     observer.observe(viewport);
-    observer.observe(layer);
     scheduleRender();
 
     return () => {

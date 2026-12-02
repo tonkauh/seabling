@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { isMapNode, supabase } from "@/lib/supabaseClient";
 import type { MapNode } from "@/lib/supabaseClient";
+import MapNodeIcon from "@/components/MapNodeIcon";
 import Image from "next/image";
 import MapControls from "@/components/MapControls";
 import { useMapCanvasSize } from "@/lib/useMapCanvasSize";
@@ -36,6 +37,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const [sheetDragOffset, setSheetDragOffset] = useState(0);
   const [isDraggingSheet, setIsDraggingSheet] = useState(false);
   const sheetDragRef = useRef<SheetDragState | null>(null);
@@ -300,18 +302,21 @@ export default function Home() {
   }
 
   useEffect(() => {
-    if (!selectedNode) return;
+    if (!selectedNode && !navigationOpen) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setSelectedNodeId(null);
+      if (event.key === "Escape") {
+        setSelectedNodeId(null);
+        setNavigationOpen(false);
+      }
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedNode]);
+  }, [navigationOpen, selectedNode]);
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-[#e7ece5] text-[#263d35]">
+    <main className="seabling-theme seabling-theme--visitor relative h-dvh w-full overflow-hidden bg-[#e7ece5] text-[#263d35]">
       <div
         ref={viewportRef}
         className="absolute inset-0 grid place-items-center overflow-hidden"
@@ -339,7 +344,9 @@ export default function Home() {
               key={node.id}
               type="button"
               data-map-pin
-              className="absolute z-10"
+              className={`absolute z-10 ${
+                selectedNodeId === node.id ? "z-20" : ""
+              }`}
               style={{
                 left: `${node.x_percent}%`,
                 top: `${node.y_percent}%`,
@@ -356,21 +363,37 @@ export default function Home() {
                 <span className="map-node-pin__shadow" />
                 <span className="map-node-pin__body">
                   <svg viewBox="0 0 40 48" focusable="false">
-                    <path d="M8 1.5h24a6.5 6.5 0 0 1 6.5 6.5v17.5a6.5 6.5 0 0 1-6.5 6.5h-5L20 46l-7-14H8a6.5 6.5 0 0 1-6.5-6.5V8A6.5 6.5 0 0 1 8 1.5Z" />
+                    <path d="M20 46.5C16.2 40.7 2.5 27.1 2.5 17.5a17.5 17.5 0 1 1 35 0c0 9.6-13.7 23.2-17.5 29Z" />
                   </svg>
-                  <span className="map-node-pin__number">{index + 1}</span>
+                  <svg
+                    className="map-node-pin__flower"
+                    viewBox="0 0 16 16"
+                    focusable="false"
+                  >
+                    <circle cx="8" cy="2.6" r="2.2" />
+                    <circle cx="12.2" cy="5.7" r="2.2" />
+                    <circle cx="10.6" cy="10.6" r="2.2" />
+                    <circle cx="5.4" cy="10.6" r="2.2" />
+                    <circle cx="3.8" cy="5.7" r="2.2" />
+                    <circle
+                      className="map-node-pin__flower-center"
+                      cx="8"
+                      cy="7"
+                      r="2"
+                    />
+                  </svg>
+                  <span className="map-node-pin__symbol">
+                    <MapNodeIcon name={node.icon} className="map-node-pin__icon" />
+                    <span className="map-node-pin__number">
+                      {node.pin_number ?? index + 1}
+                    </span>
+                  </span>
                 </span>
               </span>
               <span
-                className="map-node-pin__label rounded bg-white/95 px-2 py-1 text-xs font-semibold shadow"
-                style={{
-                  transform:
-                    node.x_percent < 30
-                      ? "translateX(50%)"
-                      : node.x_percent > 70
-                        ? "translateX(-50%)"
-                        : undefined,
-                }}
+                className={`map-node-pin__label ${
+                  node.x_percent > 55 ? "map-node-pin__label--left" : ""
+                }`}
               >
                 {node.label}
               </span>
@@ -380,9 +403,21 @@ export default function Home() {
         <MapControls onReset={resetCamera} />
       </div>
 
-      <header className="absolute left-3 top-3 z-20 rounded-lg bg-white/95 px-4 py-3 shadow md:left-5 md:top-5">
-        <p className="text-sm font-bold tracking-[0.16em]">SEABLING</p>
-        <p className="mt-1 text-xs text-stone-600">EVENT MAP</p>
+      <header className="absolute left-3 top-3 z-20 md:left-5 md:top-5">
+        <button
+          className="seabling-brand seabling-brand--icon"
+          type="button"
+          aria-label="Open map navigation"
+          aria-expanded={navigationOpen}
+          aria-controls="map-navigation"
+          onClick={() => setNavigationOpen(true)}
+        >
+          <span className="seabling-brand__menu-icon" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        </button>
       </header>
 
       {(loading || error || realtimeError) && (
@@ -401,9 +436,84 @@ export default function Home() {
         </div>
       )}
 
+      {navigationOpen && (
+        <div className="seabling-navigation-backdrop">
+          <button
+            className="seabling-navigation-scrim"
+            type="button"
+            aria-label="Close map navigation"
+            onClick={() => setNavigationOpen(false)}
+          />
+          <section
+            id="map-navigation"
+            className="seabling-navigation-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="map-navigation-title"
+          >
+            <div className="seabling-navigation-grab" aria-hidden="true" />
+            <div className="seabling-navigation-heading">
+              <div>
+                <p className="seabling-eyebrow">SEABLING · EVENT MAP</p>
+                <h2 id="map-navigation-title">Explore locations</h2>
+                <p>Choose a number to see what’s there.</p>
+              </div>
+              <button
+                className="seabling-navigation-close"
+                type="button"
+                aria-label="Close map navigation"
+                onClick={() => setNavigationOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="seabling-navigation-list">
+              {[...nodes]
+                .sort(
+                  (a, b) =>
+                    (a.pin_number ?? 0) - (b.pin_number ?? 0) ||
+                    a.label.localeCompare(b.label),
+                )
+                .map((node, index) => (
+                  <button
+                    className="seabling-navigation-item"
+                    key={node.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedNodeId(node.id);
+                      setNavigationOpen(false);
+                    }}
+                  >
+                    <span className="seabling-navigation-item__number">
+                      {node.pin_number ?? index + 1}
+                    </span>
+                    <span className="seabling-navigation-item__icon">
+                      <MapNodeIcon name={node.icon} className="size-5" />
+                    </span>
+                    <span className="seabling-navigation-item__label">
+                      {node.label}
+                    </span>
+                    <span
+                      className="seabling-navigation-item__arrow"
+                      aria-hidden="true"
+                    >
+                      →
+                    </span>
+                  </button>
+                ))}
+              {nodes.length === 0 && (
+                <p className="seabling-navigation-empty">
+                  No locations are available yet.
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
       {selectedNode && (
         <aside
-          className="map-location-sheet absolute bottom-0 left-0 right-0 z-20 max-h-[min(68dvh,38rem)] overflow-y-auto overscroll-contain rounded-t-3xl border border-white/80 bg-[#fffefa]/[.98] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-16px_48px_rgba(38,61,53,0.22)] backdrop-blur-md sm:px-7 md:bottom-5 md:left-1/2 md:right-auto md:w-[min(90vw,34rem)] md:-translate-x-1/2 md:rounded-3xl md:px-7 md:pb-7"
+          className="map-location-sheet seabling-location-card absolute bottom-0 left-0 right-0 z-20 max-h-[min(68dvh,38rem)] overflow-y-auto overscroll-contain rounded-t-3xl border border-white/80 bg-[#fffefa]/[.98] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-16px_48px_rgba(38,61,53,0.22)] backdrop-blur-md sm:px-7 md:bottom-5 md:left-1/2 md:right-auto md:w-[min(90vw,34rem)] md:-translate-x-1/2 md:rounded-3xl md:px-7 md:pb-7"
           style={{
             translate: `0 ${sheetDragOffset}px`,
             transition: isDraggingSheet ? "none" : undefined,
@@ -432,8 +542,11 @@ export default function Home() {
             ×
           </button>
           <div className="flex items-start gap-3 pr-12">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-sm font-bold text-emerald-900">
-              {String(nodes.findIndex((node) => node.id === selectedNode.id) + 1).padStart(2, "0")}
+            <span className="seabling-location-card__number grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-sm font-bold text-emerald-900">
+              {String(
+                selectedNode.pin_number ??
+                  nodes.findIndex((node) => node.id === selectedNode.id) + 1,
+              ).padStart(2, "0")}
             </span>
             <div className="min-w-0 pt-0.5">
               <p className="text-[10px] font-bold tracking-[0.18em] text-emerald-800">
@@ -473,14 +586,14 @@ export default function Home() {
       )}
 
       {registrationReady && !isRegistered && (
-        <div className="absolute inset-0 z-50 grid place-items-center overflow-y-auto bg-[#1f332b]/65 p-4 backdrop-blur-sm">
+        <div className="seabling-modal-backdrop absolute inset-0 z-50 grid place-items-center overflow-y-auto bg-[#1f332b]/65 p-4 backdrop-blur-sm">
           <form
-            className="grid w-full max-w-md gap-5 rounded-2xl border border-[#d6c89e] bg-[#fffdf6] p-6 text-[#263d35] shadow-2xl sm:p-8"
+            className="seabling-card grid w-full max-w-md gap-5 rounded-2xl border border-[#d6c89e] bg-[#fffdf6] p-6 text-[#263d35] shadow-2xl sm:p-8"
             onSubmit={handleParticipantSubmit}
             aria-labelledby="participant-registration-title"
           >
             <div>
-              <p className="text-xs font-semibold tracking-[0.2em] text-[#927b46]">
+              <p className="seabling-eyebrow text-xs font-semibold tracking-[0.2em] text-[#927b46]">
                 SEABLING · EVENT MAP
               </p>
               <h1
@@ -534,7 +647,7 @@ export default function Home() {
             )}
 
             <button
-              className="min-h-12 rounded-lg bg-emerald-800 px-4 py-3 font-semibold text-white shadow transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900 disabled:cursor-wait disabled:opacity-60"
+              className="seabling-primary-button min-h-12 rounded-lg bg-emerald-800 px-4 py-3 font-semibold text-white shadow transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900 disabled:cursor-wait disabled:opacity-60"
               type="submit"
               disabled={registering}
             >

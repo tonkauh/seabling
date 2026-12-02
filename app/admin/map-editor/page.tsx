@@ -8,6 +8,7 @@ import type { MapNode } from "@/lib/supabaseClient";
 import { useMapCanvasSize } from "@/lib/useMapCanvasSize";
 import MapControls from "@/components/MapControls";
 import { useMapCamera } from "@/lib/useMapCamera";
+import MapNodeIcon, { MAP_NODE_ICON_OPTIONS } from "@/components/MapNodeIcon";
 
 type DragState = {
   nodeId: string;
@@ -21,7 +22,13 @@ type DragState = {
 type Coordinates = Pick<MapNode, "x_percent" | "y_percent">;
 type SavedNode = Pick<
   MapNode,
-  "label" | "description" | "image_url" | "x_percent" | "y_percent"
+  | "label"
+  | "description"
+  | "image_url"
+  | "icon"
+  | "pin_number"
+  | "x_percent"
+  | "y_percent"
 >;
 type CropSource = { file: File; url: string; nodeId: string };
 type CropOffset = { x: number; y: number };
@@ -151,6 +158,9 @@ export default function MapEditorPage() {
       !original ||
       original.label !== node.label ||
       original.description !== (node.description ?? "") ||
+      original.image_url !== (node.image_url ?? null) ||
+      original.icon !== (node.icon ?? "palm") ||
+      original.pin_number !== (node.pin_number ?? 0) ||
       original.x_percent !== node.x_percent ||
       original.y_percent !== node.y_percent
     );
@@ -190,20 +200,26 @@ export default function MapEditorPage() {
         fetchedNodes.push(candidate);
       }
 
+      const numberedNodes = fetchedNodes.map((node, index) => ({
+        ...node,
+        pin_number: node.pin_number ?? index + 1,
+      }));
       originalNodesRef.current = new Map(
-        fetchedNodes.map((node) => [
+        numberedNodes.map((node) => [
           node.id,
           {
             label: node.label,
             description: node.description ?? "",
             image_url: node.image_url ?? null,
+            icon: node.icon ?? "palm",
+            pin_number: node.pin_number,
             x_percent: node.x_percent,
             y_percent: node.y_percent,
           },
         ]),
       );
-      setNodes(fetchedNodes);
-      setSelectedNodeId(fetchedNodes[0]?.id ?? null);
+      setNodes(numberedNodes);
+      setSelectedNodeId(numberedNodes[0]?.id ?? null);
       setLoading(false);
     })().catch((queryError: unknown) => {
       if (!active) return;
@@ -352,6 +368,41 @@ export default function MapEditorPage() {
       current.map((node) =>
         node.id === nodeId ? { ...node, description } : node,
       ),
+    );
+  }
+
+  function updateIcon(nodeId: string, icon: NonNullable<MapNode["icon"]>) {
+    setNodes((current) =>
+      current.map((node) => (node.id === nodeId ? { ...node, icon } : node)),
+    );
+  }
+
+  function updatePinNumber(nodeId: string, value: string) {
+    if (value === "") {
+      setNodes((current) =>
+        current.map((node) =>
+          node.id === nodeId ? { ...node, pin_number: null } : node,
+        ),
+      );
+      return;
+    }
+    const pinNumber = Number(value);
+    if (!Number.isInteger(pinNumber) || pinNumber < 0 || pinNumber > 999) {
+      return;
+    }
+
+    setNodes((current) =>
+      current.map((node) =>
+        node.id === nodeId ? { ...node, pin_number: pinNumber } : node,
+      ),
+    );
+  }
+
+  function adjustPinNumber(node: MapNode, amount: number) {
+    const current = node.pin_number ?? 0;
+    updatePinNumber(
+      node.id,
+      String(Math.min(999, Math.max(0, current + amount))),
     );
   }
 
@@ -584,6 +635,11 @@ export default function MapEditorPage() {
         .insert({
           label: "New pin",
           description: "",
+          icon: "palm",
+          pin_number: Math.min(
+            999,
+            Math.max(0, ...nodes.map((node) => node.pin_number ?? 0)) + 1,
+          ),
           x_percent: 50,
           y_percent: 50,
         })
@@ -605,6 +661,8 @@ export default function MapEditorPage() {
         label: candidate.label,
         description: candidate.description ?? "",
         image_url: candidate.image_url ?? null,
+        icon: candidate.icon ?? "palm",
+        pin_number: candidate.pin_number ?? nodes.length + 1,
         x_percent: candidate.x_percent,
         y_percent: candidate.y_percent,
       });
@@ -734,6 +792,12 @@ export default function MapEditorPage() {
   }
 
   async function savePositions() {
+    if (nodes.some((node) => node.pin_number == null)) {
+      setError("Enter a pin number from 0 to 999.");
+      setMessage(null);
+      return;
+    }
+
     if (nodes.some((node) => !node.label.trim())) {
       setError("Pin names cannot be empty.");
       setMessage(null);
@@ -747,6 +811,8 @@ export default function MapEditorPage() {
         original.label !== node.label ||
         original.description !== (node.description ?? "") ||
         original.image_url !== (node.image_url ?? null) ||
+        original.icon !== (node.icon ?? "palm") ||
+        original.pin_number !== (node.pin_number ?? 0) ||
         original.x_percent !== node.x_percent ||
         original.y_percent !== node.y_percent
       );
@@ -770,6 +836,8 @@ export default function MapEditorPage() {
               label: node.label,
               description: node.description ?? "",
               image_url: node.image_url ?? null,
+              icon: node.icon ?? "palm",
+              pin_number: node.pin_number ?? 0,
               x_percent: node.x_percent,
               y_percent: node.y_percent,
             })
@@ -806,6 +874,8 @@ export default function MapEditorPage() {
           label: node.label,
           description: node.description ?? "",
           image_url: node.image_url ?? null,
+          icon: node.icon ?? "palm",
+          pin_number: node.pin_number ?? 0,
           x_percent: node.x_percent,
           y_percent: node.y_percent,
         });
@@ -915,6 +985,68 @@ export default function MapEditorPage() {
                 updateLabel(selectedNode.id, event.target.value)
               }
             />
+          </label>
+
+          <fieldset className="grid gap-2">
+            <legend className="text-xs font-semibold text-stone-600">
+              Pin icon
+            </legend>
+            <div className="grid grid-cols-4 gap-2">
+              {MAP_NODE_ICON_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  className={`grid min-h-[4.25rem] place-items-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-semibold transition ${
+                    (selectedNode.icon ?? "palm") === option.value
+                      ? "border-emerald-700 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-700/15"
+                      : "border-stone-200 bg-white text-stone-600 hover:border-emerald-600/50 hover:bg-emerald-50/60"
+                  }`}
+                  type="button"
+                  aria-pressed={(selectedNode.icon ?? "palm") === option.value}
+                  onClick={() => updateIcon(selectedNode.id, option.value)}
+                >
+                  <MapNodeIcon name={option.value} className="size-5" />
+                  <span>{option.label}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <label className="grid gap-1.5 text-xs font-semibold text-stone-600">
+            Pin number
+            <span className="seabling-number-control">
+              <button
+                type="button"
+                aria-label="Decrease pin number"
+                disabled={(selectedNode.pin_number ?? 0) <= 0}
+                onClick={() => adjustPinNumber(selectedNode, -1)}
+              >
+                −
+              </button>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                max="999"
+                step="1"
+                value={selectedNode.pin_number ?? ""}
+                onFocus={(event) => event.currentTarget.select()}
+                onChange={(event) =>
+                  updatePinNumber(selectedNode.id, event.target.value)
+                }
+                aria-label="Pin number"
+              />
+              <button
+                type="button"
+                aria-label="Increase pin number"
+                disabled={(selectedNode.pin_number ?? 0) >= 999}
+                onClick={() => adjustPinNumber(selectedNode, 1)}
+              >
+                +
+              </button>
+            </span>
+            <span className="seabling-number-help">
+              Numbers can repeat across locations.
+            </span>
           </label>
 
           <label className="grid gap-1.5 text-xs font-semibold text-stone-600">
@@ -1058,7 +1190,7 @@ export default function MapEditorPage() {
   ) : null;
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-[#e7ece5] text-[#263d35]">
+    <main className="seabling-theme seabling-theme--editor relative h-dvh w-full overflow-hidden bg-[#e7ece5] text-[#263d35]">
       <div
         ref={viewportRef}
         className="absolute inset-0 grid place-items-center overflow-hidden md:right-80"
@@ -1081,7 +1213,7 @@ export default function MapEditorPage() {
           role="group"
           aria-label="SEABLING venue map. Drag pins to adjust their positions."
         >
-          {nodes.map((node) => (
+          {nodes.map((node, index) => (
             <button
               key={node.id}
               type="button"
@@ -1109,23 +1241,37 @@ export default function MapEditorPage() {
                 <span className="map-node-pin__shadow" />
                 <span className="map-node-pin__body">
                   <svg viewBox="0 0 40 48" focusable="false">
-                    <path d="M8 1.5h24a6.5 6.5 0 0 1 6.5 6.5v17.5a6.5 6.5 0 0 1-6.5 6.5h-5L20 46l-7-14H8a6.5 6.5 0 0 1-6.5-6.5V8A6.5 6.5 0 0 1 8 1.5Z" />
+                    <path d="M20 46.5C16.2 40.7 2.5 27.1 2.5 17.5a17.5 17.5 0 1 1 35 0c0 9.6-13.7 23.2-17.5 29Z" />
                   </svg>
-                  <span className="map-node-pin__number">
-                    {nodes.indexOf(node) + 1}
+                  <svg
+                    className="map-node-pin__flower"
+                    viewBox="0 0 16 16"
+                    focusable="false"
+                  >
+                    <circle cx="8" cy="2.6" r="2.2" />
+                    <circle cx="12.2" cy="5.7" r="2.2" />
+                    <circle cx="10.6" cy="10.6" r="2.2" />
+                    <circle cx="5.4" cy="10.6" r="2.2" />
+                    <circle cx="3.8" cy="5.7" r="2.2" />
+                    <circle
+                      className="map-node-pin__flower-center"
+                      cx="8"
+                      cy="7"
+                      r="2"
+                    />
+                  </svg>
+                  <span className="map-node-pin__symbol">
+                    <MapNodeIcon name={node.icon} className="map-node-pin__icon" />
+                    <span className="map-node-pin__number">
+                      {node.pin_number ?? index + 1}
+                    </span>
                   </span>
                 </span>
               </span>
               <span
-                className="map-node-pin__label rounded bg-white/95 px-2 py-1 text-xs font-semibold shadow"
-                style={{
-                  transform:
-                    node.x_percent < 30
-                      ? "translateX(50%)"
-                      : node.x_percent > 70
-                        ? "translateX(-50%)"
-                        : undefined,
-                }}
+                className={`map-node-pin__label ${
+                  node.x_percent > 55 ? "map-node-pin__label--left" : ""
+                }`}
               >
                 {node.label}
               </span>
@@ -1143,7 +1289,7 @@ export default function MapEditorPage() {
       {cropSource && selectedNode && (
         <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-[#17261f]/75 p-3 backdrop-blur-sm sm:p-6">
           <section
-            className="grid w-full max-w-xl gap-4 rounded-3xl bg-[#fffefa] p-4 shadow-2xl sm:gap-5 sm:p-6"
+            className="seabling-card grid w-full max-w-xl gap-4 rounded-3xl bg-[#fffefa] p-4 shadow-2xl sm:gap-5 sm:p-6"
             role="dialog"
             aria-modal="true"
             aria-labelledby="crop-photo-title"
@@ -1257,14 +1403,14 @@ export default function MapEditorPage() {
         </div>
       )}
 
-      <header className="absolute left-3 top-3 z-20 flex items-center gap-4 rounded-lg bg-white/95 px-4 py-3 shadow md:left-5 md:top-5">
+      <header className="seabling-brand absolute left-3 top-3 z-20 flex items-center gap-4 rounded-lg bg-white/95 px-4 py-3 shadow md:left-5 md:top-5">
         <div>
-          <p className="text-sm font-bold tracking-[0.16em]">SEABLING</p>
-          <p className="mt-1 text-xs text-stone-600">ADMIN MAP EDITOR</p>
+          <p className="seabling-brand__name text-sm font-bold tracking-[0.16em]">SEABLING</p>
+          <p className="seabling-brand__subtitle mt-1 text-xs text-stone-600">ADMIN MAP EDITOR</p>
         </div>
         {isUnlocked && (
           <button
-            className="rounded border border-stone-300 px-3 py-1.5 text-sm"
+            className="seabling-signout rounded border border-stone-300 px-3 py-1.5 text-sm"
             onClick={handleSignOut}
             type="button"
           >
@@ -1275,7 +1421,7 @@ export default function MapEditorPage() {
 
       {isUnlocked && (
         <aside
-          className={`absolute inset-x-0 bottom-0 z-30 flex ${
+          className={`seabling-editor-sheet absolute inset-x-0 bottom-0 z-30 flex ${
             editorPanelExpanded
               ? "h-[min(72dvh,48rem)]"
               : "h-[calc(5.5rem+env(safe-area-inset-bottom))]"
@@ -1286,7 +1432,7 @@ export default function MapEditorPage() {
             className="mb-1 flex shrink-0 justify-center md:hidden"
           >
             <button
-              className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-2 text-left active:bg-stone-50"
+              className="seabling-editor-toggle flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-2 text-left active:bg-stone-50"
               type="button"
               aria-expanded={editorPanelExpanded}
               onClick={() => setEditorPanelExpanded((expanded) => !expanded)}
@@ -1331,7 +1477,7 @@ export default function MapEditorPage() {
       ) : !isUnlocked ? (
         <div className="absolute inset-0 z-40 grid place-items-center bg-stone-950/45 p-4 backdrop-blur-sm">
           <form
-            className="grid w-full max-w-sm gap-4 rounded-2xl bg-white p-6 shadow-2xl"
+            className="seabling-card grid w-full max-w-sm gap-4 rounded-2xl bg-white p-6 shadow-2xl"
             onSubmit={handleLogin}
           >
             <h1 className="text-xl font-semibold">SEABLING Admin</h1>
@@ -1362,7 +1508,7 @@ export default function MapEditorPage() {
               </p>
             )}
             <button
-              className="rounded bg-emerald-800 px-4 py-3 font-semibold text-white"
+              className="seabling-primary-button rounded bg-emerald-800 px-4 py-3 font-semibold text-white"
               type="submit"
             >
               Sign in

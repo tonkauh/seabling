@@ -1,10 +1,31 @@
 import { createClient } from "@supabase/supabase-js";
 
+export type MapNodeIcon =
+  | "palm"
+  | "food"
+  | "venue"
+  | "ticket"
+  | "workshop"
+  | "sponsor"
+  | "info";
+
+const MAP_NODE_ICONS: MapNodeIcon[] = [
+  "palm",
+  "food",
+  "venue",
+  "ticket",
+  "workshop",
+  "sponsor",
+  "info",
+];
+
 export type MapNode = {
   id: string;
   label: string;
   description?: string;
   image_url?: string | null;
+  icon?: MapNodeIcon | null;
+  pin_number?: number | null;
   x_percent: number;
   y_percent: number;
 };
@@ -73,6 +94,16 @@ export function isMapNode(value: unknown): value is MapNode {
     (node.image_url === undefined ||
       node.image_url === null ||
       typeof node.image_url === "string") &&
+    (node.icon === undefined ||
+      node.icon === null ||
+      (typeof node.icon === "string" &&
+        MAP_NODE_ICONS.some((icon) => icon === node.icon))) &&
+    (node.pin_number === undefined ||
+      node.pin_number === null ||
+      (typeof node.pin_number === "number" &&
+        Number.isInteger(node.pin_number) &&
+        node.pin_number >= 0 &&
+        node.pin_number <= 999)) &&
     typeof node.x_percent === "number" &&
     Number.isFinite(node.x_percent) &&
     node.x_percent >= 0 &&
