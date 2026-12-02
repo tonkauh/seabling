@@ -16,6 +16,10 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in
 | `label` | `text` | Pin label |
 | `description` | `text` | Visitor-facing location details |
 | `image_url` | `text` | Optional public location photo URL |
+| `images` | `text[]` | Optional visitor photo carousel URLs |
+| `agenda` | `jsonb` | Optional schedule entries with `time`, `title`, optional `performer`, and optional `status` |
+| `category` | `text` | Optional visitor-facing zone category |
+| `location` | `text` | Optional location subtitle |
 | `icon` | `text` | Pin symbol: `palm`, `food`, `venue`, `ticket`, `workshop`, `sponsor`, or `info` |
 | `pin_number` | `integer` | Custom pin number from 0 to 999 |
 | `x_percent` | `double precision` | Between 0 and 100 |
@@ -39,6 +43,24 @@ custom location names are independent of the selected icon.
 
 Apply `supabase/migrations/20261201000900_map_node_pin_numbers.sql` to add
 custom pin numbers. Each pin displays its icon and number together.
+
+Apply `supabase/migrations/20261201001000_map_node_feed_content.sql` to add
+optional photo carousel, category, location subtitle, and agenda fields. Agenda
+is a JSON array, for example:
+
+```json
+[
+  {
+    "time": "17:00 - 18:00",
+    "title": "Opening performance",
+    "performer": "SEABLING Stage",
+    "status": "live"
+  }
+]
+```
+
+The visitor card falls back to `image_url` for older nodes and hides the agenda
+section when no schedule is provided.
 
 Enable row-level security and allow the public anon role to read and edit map
 coordinates for this one-off event:

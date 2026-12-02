@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, PointerEvent } from "react";
 import { isMapNode, supabase } from "@/lib/supabaseClient";
-import type { MapNode } from "@/lib/supabaseClient";
+import type { AgendaItem, MapNode } from "@/lib/supabaseClient";
 import { useMapCanvasSize } from "@/lib/useMapCanvasSize";
 import MapControls from "@/components/MapControls";
 import MapArtwork from "@/components/MapArtwork";
@@ -26,6 +26,10 @@ type SavedNode = Pick<
   | "label"
   | "description"
   | "image_url"
+  | "images"
+  | "agenda"
+  | "category"
+  | "location"
   | "icon"
   | "pin_number"
   | "x_percent"
@@ -161,6 +165,10 @@ export default function MapEditorPage() {
       original.label !== node.label ||
       original.description !== (node.description ?? "") ||
       original.image_url !== (node.image_url ?? null) ||
+      JSON.stringify(original.images) !== JSON.stringify(node.images ?? []) ||
+      JSON.stringify(original.agenda) !== JSON.stringify(node.agenda ?? []) ||
+      original.category !== (node.category ?? "") ||
+      original.location !== (node.location ?? "") ||
       original.icon !== (node.icon ?? "palm") ||
       original.pin_number !== (node.pin_number ?? 0) ||
       original.x_percent !== node.x_percent ||
@@ -213,6 +221,10 @@ export default function MapEditorPage() {
             label: node.label,
             description: node.description ?? "",
             image_url: node.image_url ?? null,
+            images: [...(node.images ?? [])],
+            agenda: (node.agenda ?? []).map((item) => ({ ...item })),
+            category: node.category ?? "",
+            location: node.location ?? "",
             icon: node.icon ?? "palm",
             pin_number: node.pin_number,
             x_percent: node.x_percent,
@@ -378,6 +390,31 @@ export default function MapEditorPage() {
         node.id === nodeId ? { ...node, description } : node,
       ),
     );
+  }
+
+  function updateFeedDetails(
+    nodeId: string,
+    details: Partial<
+      Pick<MapNode, "images" | "agenda" | "category" | "location">
+    >,
+  ) {
+    setNodes((current) =>
+      current.map((node) =>
+        node.id === nodeId ? { ...node, ...details } : node,
+      ),
+    );
+  }
+
+  function updateAgendaItem(
+    nodeId: string,
+    index: number,
+    updates: Partial<AgendaItem>,
+  ) {
+    const node = nodes.find((item) => item.id === nodeId);
+    if (!node) return;
+    const agenda = [...(node.agenda ?? [])];
+    agenda[index] = { ...agenda[index], ...updates };
+    updateFeedDetails(nodeId, { agenda });
   }
 
   function updateIcon(nodeId: string, icon: NonNullable<MapNode["icon"]>) {
@@ -644,6 +681,10 @@ export default function MapEditorPage() {
         .insert({
           label: "New pin",
           description: "",
+          images: [],
+          agenda: [],
+          category: "",
+          location: "",
           icon: "palm",
           pin_number: Math.min(
             999,
@@ -670,6 +711,10 @@ export default function MapEditorPage() {
         label: candidate.label,
         description: candidate.description ?? "",
         image_url: candidate.image_url ?? null,
+        images: [...(candidate.images ?? [])],
+        agenda: (candidate.agenda ?? []).map((item) => ({ ...item })),
+        category: candidate.category ?? "",
+        location: candidate.location ?? "",
         icon: candidate.icon ?? "palm",
         pin_number: candidate.pin_number ?? nodes.length + 1,
         x_percent: candidate.x_percent,
@@ -813,6 +858,16 @@ export default function MapEditorPage() {
       return;
     }
 
+    if (
+      nodes.some((node) =>
+        node.agenda?.some((item) => !item.time.trim() || !item.title.trim()),
+      )
+    ) {
+      setError("Every agenda event needs a time and title.");
+      setMessage(null);
+      return;
+    }
+
     const changedNodes = nodes.filter((node) => {
       const original = originalNodesRef.current.get(node.id);
       return (
@@ -820,6 +875,10 @@ export default function MapEditorPage() {
         original.label !== node.label ||
         original.description !== (node.description ?? "") ||
         original.image_url !== (node.image_url ?? null) ||
+        JSON.stringify(original.images) !== JSON.stringify(node.images ?? []) ||
+        JSON.stringify(original.agenda) !== JSON.stringify(node.agenda ?? []) ||
+        original.category !== (node.category ?? "") ||
+        original.location !== (node.location ?? "") ||
         original.icon !== (node.icon ?? "palm") ||
         original.pin_number !== (node.pin_number ?? 0) ||
         original.x_percent !== node.x_percent ||
@@ -845,6 +904,10 @@ export default function MapEditorPage() {
               label: node.label,
               description: node.description ?? "",
               image_url: node.image_url ?? null,
+              images: node.images ?? [],
+              agenda: node.agenda ?? [],
+              category: node.category ?? "",
+              location: node.location ?? "",
               icon: node.icon ?? "palm",
               pin_number: node.pin_number ?? 0,
               x_percent: node.x_percent,
@@ -883,6 +946,10 @@ export default function MapEditorPage() {
           label: node.label,
           description: node.description ?? "",
           image_url: node.image_url ?? null,
+          images: [...(node.images ?? [])],
+          agenda: (node.agenda ?? []).map((item) => ({ ...item })),
+          category: node.category ?? "",
+          location: node.location ?? "",
           icon: node.icon ?? "palm",
           pin_number: node.pin_number ?? 0,
           x_percent: node.x_percent,
@@ -1074,6 +1141,186 @@ export default function MapEditorPage() {
               {(selectedNode.description ?? "").length}/1000
             </span>
           </label>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-stone-600">
+              Feed category
+              <input
+                className="min-h-12 w-full rounded-xl border border-stone-200 bg-white px-3 text-base font-medium text-[#263d35] outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-800/10"
+                type="text"
+                maxLength={40}
+                placeholder="Food, Workshop, Live Stage…"
+                value={selectedNode.category ?? ""}
+                onChange={(event) =>
+                  updateFeedDetails(selectedNode.id, {
+                    category: event.target.value,
+                  })
+                }
+              />
+            </label>
+            <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-stone-600">
+              Location subtitle
+              <input
+                className="min-h-12 w-full rounded-xl border border-stone-200 bg-white px-3 text-base font-medium text-[#263d35] outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-800/10"
+                type="text"
+                maxLength={80}
+                placeholder="North lawn · beside the main stage"
+                value={selectedNode.location ?? ""}
+                onChange={(event) =>
+                  updateFeedDetails(selectedNode.id, {
+                    location: event.target.value,
+                  })
+                }
+              />
+            </label>
+          </div>
+
+          <label className="grid gap-1.5 text-xs font-semibold text-stone-600">
+            Extra carousel image URLs
+            <textarea
+              className="min-h-24 w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-normal leading-relaxed text-[#263d35] outline-none transition placeholder:text-stone-400 focus:border-emerald-700 focus:ring-4 focus:ring-emerald-800/10"
+              rows={3}
+              placeholder={"Paste one public image URL per line"}
+              value={(selectedNode.images ?? []).join("\n")}
+              onChange={(event) =>
+                updateFeedDetails(selectedNode.id, {
+                  images: event.target.value
+                    .split("\n")
+                    .map((url) => url.trim())
+                    .filter(Boolean),
+                })
+              }
+            />
+            <span className="font-normal text-stone-400">
+              The uploaded location photo is included automatically. Add public
+              image URLs above to show more slides.
+            </span>
+          </label>
+
+          <section className="grid gap-3" aria-labelledby="editor-agenda-title">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2
+                  id="editor-agenda-title"
+                  className="text-sm font-bold text-[#263d35]"
+                >
+                  Agenda & performances
+                </h2>
+                <p className="mt-1 text-xs font-normal text-stone-500">
+                  Optional schedule shown in the visitor card.
+                </p>
+              </div>
+              <button
+                className="min-h-10 shrink-0 rounded-lg border border-emerald-800/20 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100"
+                type="button"
+                onClick={() =>
+                  updateFeedDetails(selectedNode.id, {
+                    agenda: [
+                      ...(selectedNode.agenda ?? []),
+                      {
+                        time: "",
+                        title: "",
+                        performer: "",
+                        status: "upcoming",
+                      },
+                    ],
+                  })
+                }
+              >
+                + Add event
+              </button>
+            </div>
+            {(selectedNode.agenda ?? []).map((item, index) => (
+              <div
+                className="grid min-w-0 gap-3 rounded-xl border border-stone-200 bg-white p-3"
+                key={`${selectedNode.id}-agenda-${index}`}
+              >
+                <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-stone-600">
+                    Time
+                    <input
+                      className="min-h-11 w-full min-w-0 rounded-lg border border-stone-200 px-2.5 text-sm font-medium text-[#263d35] outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-800/10"
+                      type="text"
+                      maxLength={40}
+                      placeholder="17:00 - 18:00"
+                      value={item.time}
+                      onChange={(event) =>
+                        updateAgendaItem(selectedNode.id, index, {
+                          time: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <button
+                    className="min-h-11 rounded-lg px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 sm:min-h-10"
+                    type="button"
+                    onClick={() =>
+                      updateFeedDetails(selectedNode.id, {
+                        agenda: (selectedNode.agenda ?? []).filter(
+                          (_, itemIndex) => itemIndex !== index,
+                        ),
+                      })
+                    }
+                  >
+                    Remove event
+                  </button>
+                </div>
+                <label className="grid min-w-0 gap-1 text-xs font-semibold text-stone-600">
+                  Event title
+                  <input
+                    className="min-h-11 w-full rounded-lg border border-stone-200 px-2.5 text-sm font-medium text-[#263d35] outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-800/10"
+                    type="text"
+                    maxLength={100}
+                    placeholder="Performance or activity"
+                    value={item.title}
+                    onChange={(event) =>
+                      updateAgendaItem(selectedNode.id, index, {
+                        title: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-stone-600">
+                    Performer / host
+                    <input
+                      className="min-h-11 w-full min-w-0 rounded-lg border border-stone-200 px-2.5 text-sm font-medium text-[#263d35] outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-800/10"
+                      type="text"
+                      maxLength={100}
+                      placeholder="Artist or speaker"
+                      value={item.performer ?? ""}
+                      onChange={(event) =>
+                        updateAgendaItem(selectedNode.id, index, {
+                          performer: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-stone-600">
+                    Status
+                    <select
+                      className="min-h-11 w-full min-w-0 rounded-lg border border-stone-200 bg-white px-2.5 text-sm font-medium text-[#263d35] outline-none focus:border-emerald-700 focus:ring-4 focus:ring-emerald-800/10"
+                      value={item.status ?? "upcoming"}
+                      onChange={(event) => {
+                        const status = event.target.value;
+                        if (
+                          status === "upcoming" ||
+                          status === "live" ||
+                          status === "ended"
+                        ) {
+                          updateAgendaItem(selectedNode.id, index, { status });
+                        }
+                      }}
+                    >
+                      <option value="upcoming">Upcoming</option>
+                      <option value="live">Live now</option>
+                      <option value="ended">Ended</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            ))}
+          </section>
 
           <div className="grid gap-2">
             <p className="text-xs font-semibold text-stone-600">

@@ -231,6 +231,11 @@ export function useMapCamera(
       "viewBox",
       `${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`,
     );
+    // Inverse scale keeps every pin at a constant visual size regardless of zoom
+    // level.  At zoom 1 scale(1/1)=1× — no change.  At zoom 4 scale(0.25) —
+    // the pin shrinks back to its original CSS pixel footprint so it stays
+    // crisp and correctly anchored to its point on the map.
+    const pinScale = 1 / camera.zoom;
     layer.querySelectorAll<HTMLElement>("[data-map-pin]").forEach((pin) => {
       const xPercent = Number(pin.dataset.mapXPercent);
       const yPercent = Number(pin.dataset.mapYPercent);
@@ -239,6 +244,11 @@ export function useMapCamera(
       const mapY = MAP_VIEWBOX.y + (yPercent / 100) * MAP_VIEWBOX.height;
       pin.style.left = `${((mapX - viewBox.x) / viewBox.width) * viewport.width}px`;
       pin.style.top = `${((mapY - viewBox.y) / viewBox.height) * viewport.height}px`;
+      // Keep the bottom-centre anchor point stationary while scaling.
+      // The pin's initial CSS transform is translate3d(-50%, -96.875%, 0);
+      // we prepend the inverse-zoom scale around that same origin so the tip
+      // of the pin stays exactly on the map coordinate.
+      pin.style.transform = `translate3d(-50%, -96.875%, 0) scale(${pinScale})`;
     });
 
     if (wheelTargetRef.current) {
@@ -502,9 +512,36 @@ export function useMapCamera(
     });
     scheduleRender();
 
+    // ── Native touch listeners (passive: false) ───────────────────────────
+    // React's synthetic pointer events fire after the browser's default touch
+    // handling, so the browser has already decided whether to scroll or trigger
+    // pull-to-refresh before our handlers run.  By registering non-passive
+    // native listeners we can call e.preventDefault() synchronously, which
+    // suppresses iOS elastic scroll, Android pull-to-refresh, and the native
+    // browser pinch-to-navigate gesture during a two-finger interaction.
+    //
+    // We only block when two or more fingers are on screen; single-finger
+    // scroll suppression is handled by the `touch-action: none` CSS already
+    // applied to the viewport container in page.tsx.
+    function handleNativeTouchStart(e: TouchEvent) {
+      if (e.touches.length >= 2) e.preventDefault();
+    }
+    function handleNativeTouchMove(e: TouchEvent) {
+      if (e.touches.length >= 2) e.preventDefault();
+    }
+
+    viewport.addEventListener("touchstart", handleNativeTouchStart, {
+      passive: false,
+    });
+    viewport.addEventListener("touchmove", handleNativeTouchMove, {
+      passive: false,
+    });
+
     return () => {
       observer.disconnect();
       pinsObserver.disconnect();
+      viewport.removeEventListener("touchstart", handleNativeTouchStart);
+      viewport.removeEventListener("touchmove", handleNativeTouchMove);
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
       if (interactionTimerRef.current !== null) {

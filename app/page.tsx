@@ -6,7 +6,7 @@ import { isMapNode, supabase } from "@/lib/supabaseClient";
 import type { MapNode } from "@/lib/supabaseClient";
 import MapNodeIcon from "@/components/MapNodeIcon";
 import MapArtwork from "@/components/MapArtwork";
-import Image from "next/image";
+import MapNodeDrawer from "@/components/MapNodeDrawer";
 import MapControls from "@/components/MapControls";
 import { useMapCanvasSize } from "@/lib/useMapCanvasSize";
 import { useMapCamera } from "@/lib/useMapCamera";
@@ -516,77 +516,21 @@ export default function Home() {
       )}
 
       {selectedNode && (
-        <aside
-          className="map-location-sheet seabling-location-card absolute bottom-0 left-0 right-0 z-20 max-h-[min(68dvh,38rem)] overflow-y-auto overscroll-contain rounded-t-3xl border border-white/80 bg-[#fffefa]/[.98] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-16px_48px_rgba(38,61,53,0.22)] backdrop-blur-md sm:px-7 md:bottom-5 md:left-1/2 md:right-auto md:w-[min(90vw,34rem)] md:-translate-x-1/2 md:rounded-3xl md:px-7 md:pb-7"
-          style={{
-            translate: `0 ${sheetDragOffset}px`,
-            transition: isDraggingSheet ? "none" : undefined,
-          }}
-          aria-labelledby="selected-location-title"
-          aria-live="polite"
-        >
-          <button
-            className="map-location-sheet__handle"
-            type="button"
-            aria-label="Close location drawer, or drag down to dismiss"
-            onPointerDown={handleSheetPointerDown}
-            onPointerMove={handleSheetPointerMove}
-            onPointerUp={finishSheetDrag}
-            onPointerCancel={cancelSheetDrag}
-            onClick={handleSheetClick}
-          >
-            <span />
-          </button>
-          <button
-            className="absolute right-4 top-5 grid size-11 shrink-0 place-items-center rounded-full bg-stone-100 text-xl text-stone-600 transition hover:bg-emerald-50 hover:text-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 sm:right-6 md:right-5 md:top-5"
-            onClick={() => setSelectedNodeId(null)}
-            type="button"
-            aria-label="Close location details"
-          >
-            ×
-          </button>
-          <div className="flex items-start gap-3 pr-12">
-            <span className="seabling-location-card__number grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-sm font-bold text-emerald-900">
-              {String(
-                selectedNode.pin_number ??
-                  nodes.findIndex((node) => node.id === selectedNode.id) + 1,
-              ).padStart(2, "0")}
-            </span>
-            <div className="min-w-0 pt-0.5">
-              <p className="text-[10px] font-bold tracking-[0.18em] text-emerald-800">
-                MAP LOCATION
-              </p>
-              <h1
-                id="selected-location-title"
-                className="mt-1 text-xl font-semibold leading-tight text-[#263d35]"
-              >
-                {selectedNode.label}
-              </h1>
-            </div>
-          </div>
-          <div className="my-4 border-t border-stone-200" />
-          <section aria-label="About this location">
-            <p className="text-[10px] font-bold tracking-[0.16em] text-stone-400">
-              ABOUT THIS PLACE
-            </p>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-stone-600">
-              {selectedNode.description?.trim() ||
-                "More details about this location are coming soon."}
-            </p>
-          </section>
-          {selectedNode.image_url && (
-            <figure className="mt-5 overflow-hidden rounded-2xl border border-stone-200 bg-stone-100">
-              <Image
-                src={selectedNode.image_url}
-                alt={`${selectedNode.label} location`}
-                width={1200}
-                height={800}
-                unoptimized
-                className="max-h-64 w-full object-cover"
-              />
-            </figure>
-          )}
-        </aside>
+        <MapNodeDrawer
+          node={selectedNode}
+          pinNumber={
+            selectedNode.pin_number ??
+            nodes.findIndex((node) => node.id === selectedNode.id) + 1
+          }
+          dragOffset={sheetDragOffset}
+          isDragging={isDraggingSheet}
+          onClose={() => setSelectedNodeId(null)}
+          onHandlePointerDown={handleSheetPointerDown}
+          onHandlePointerMove={handleSheetPointerMove}
+          onHandlePointerUp={finishSheetDrag}
+          onHandlePointerCancel={cancelSheetDrag}
+          onHandleClick={handleSheetClick}
+        />
       )}
 
       {registrationReady && !isRegistered && (

@@ -9,6 +9,13 @@ export type MapNodeIcon =
   | "sponsor"
   | "info";
 
+export type AgendaItem = {
+  time: string;
+  title: string;
+  performer?: string;
+  status?: "upcoming" | "live" | "ended";
+};
+
 const MAP_NODE_ICONS: MapNodeIcon[] = [
   "palm",
   "food",
@@ -24,6 +31,10 @@ export type MapNode = {
   label: string;
   description?: string;
   image_url?: string | null;
+  images?: string[] | null;
+  agenda?: AgendaItem[] | null;
+  category?: string | null;
+  location?: string | null;
   icon?: MapNodeIcon | null;
   pin_number?: number | null;
   x_percent: number;
@@ -94,6 +105,32 @@ export function isMapNode(value: unknown): value is MapNode {
     (node.image_url === undefined ||
       node.image_url === null ||
       typeof node.image_url === "string") &&
+    (node.images === undefined ||
+      node.images === null ||
+      (Array.isArray(node.images) &&
+        node.images.every((image) => typeof image === "string"))) &&
+    (node.agenda === undefined ||
+      node.agenda === null ||
+      (Array.isArray(node.agenda) &&
+        node.agenda.every(
+          (item) =>
+            typeof item === "object" &&
+            item !== null &&
+            typeof item.time === "string" &&
+            typeof item.title === "string" &&
+            (item.performer === undefined ||
+              typeof item.performer === "string") &&
+            (item.status === undefined ||
+              item.status === "upcoming" ||
+              item.status === "live" ||
+              item.status === "ended"),
+        ))) &&
+    (node.category === undefined ||
+      node.category === null ||
+      typeof node.category === "string") &&
+    (node.location === undefined ||
+      node.location === null ||
+      typeof node.location === "string") &&
     (node.icon === undefined ||
       node.icon === null ||
       (typeof node.icon === "string" &&
