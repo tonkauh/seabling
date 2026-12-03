@@ -15,7 +15,6 @@ import {
   SEABLING_MAP_NODES,
   type SeablingMapNode,
 } from "@/data/seablingMapNodes";
-import MapControls from "@/components/MapControls";
 
 const MAP_URL = "/models/Untitled-4.svg";
 const MIN_ZOOM = 1;
@@ -564,20 +563,6 @@ export default function AseanMap({
     [],
   );
 
-  const resetCamera = useCallback(() => {
-    const map = MAP_VIEWBOX;
-    cameraRef.current = {
-      zoom: MIN_ZOOM,
-      centerX: map.x + map.width / 2,
-      centerY: map.y + map.height / 2,
-    };
-    if (zoomCommitTimerRef.current !== null) {
-      clearTimeout(zoomCommitTimerRef.current);
-      zoomCommitTimerRef.current = null;
-    }
-    scheduleCameraRender();
-  }, [scheduleCameraRender]);
-
   return (
     <section className="map-stage" aria-label="Interactive SEABLING event map">
       <div
@@ -630,7 +615,6 @@ export default function AseanMap({
           </div>
         )}
       </div>
-      <MapControls onReset={resetCamera} />
     </section>
   );
 }

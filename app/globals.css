@@ -719,60 +719,6 @@ button {
     0 7px 17px rgba(45, 53, 38, 0.22);
 }
 
-.map-controls {
-  position: absolute;
-  z-index: 3;
-  right: max(23px, env(safe-area-inset-right));
-  bottom: max(22px, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.map-controls__reset {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  place-items: center;
-  gap: 1px;
-  border: 1px solid #c8b987;
-  border-radius: 50%;
-  background: #fffdf6;
-  color: #405345;
-  box-shadow:
-    0 2px 0 rgba(151, 129, 83, 0.22),
-    0 7px 18px rgba(42, 53, 39, 0.2);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.map-controls--editor {
-  top: max(20px, env(safe-area-inset-top));
-  bottom: auto;
-}
-
-.map-controls__reset:hover {
-  background: #f5f0df;
-}
-
-.map-controls__reset svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.65;
-}
-
-.map-controls__reset span {
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .drawer-backdrop {
   position: absolute;
   z-index: 4;
@@ -1079,27 +1025,6 @@ button {
     left: 13px;
     gap: 6px;
     font-size: 8px;
-  }
-
-  .map-controls {
-    right: max(12px, env(safe-area-inset-right));
-    top: auto;
-    bottom: max(20px, env(safe-area-inset-bottom));
-  }
-
-  .map-controls--editor {
-    top: max(12px, env(safe-area-inset-top));
-    bottom: auto;
-  }
-
-  .map-controls__reset {
-    width: 62px;
-    height: 62px;
-  }
-
-  .map-controls__reset svg {
-    width: 22px;
-    height: 22px;
   }
 
   .map-pin__marker {
@@ -1530,17 +1455,6 @@ button {
   box-shadow:
     0 2px 0 rgba(198, 155, 72, 0.22),
     0 7px 17px rgba(31, 65, 50, 0.25);
-}
-
-.seabling-theme .map-controls__reset {
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  background: linear-gradient(145deg, #fffdf6, #e8f4e9);
-  color: var(--tropical-jungle);
-  box-shadow: 0 7px 20px rgba(27, 73, 57, 0.2);
-}
-
-.seabling-theme .map-controls__reset:hover {
-  background: #fff4d6;
 }
 
 .seabling-location-card {
@@ -2147,13 +2061,6 @@ button {
   .seabling-theme .map-node-pin__body svg,
   .seabling-theme .map-node-pin__marker::before {
     animation: none;
-  }
-}
-
-@media (max-width: 1024px) {
-  .map-controls {
-    top: max(12px, env(safe-area-inset-top));
-    bottom: auto;
   }
 }
 

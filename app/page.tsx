@@ -7,7 +7,6 @@ import type { MapNode } from "@/lib/supabaseClient";
 import MapNodeIcon from "@/components/MapNodeIcon";
 import MapArtwork from "@/components/MapArtwork";
 import MapNodeDrawer from "@/components/MapNodeDrawer";
-import MapControls from "@/components/MapControls";
 import { useMapCanvasSize } from "@/lib/useMapCanvasSize";
 import { useMapCamera } from "@/lib/useMapCamera";
 
@@ -34,7 +33,6 @@ export default function Home() {
     mapImageRef,
     onMapImageLoad,
     viewportProps,
-    resetCamera,
   } = useMapCamera(viewportRef);
   const [nodes, setNodes] = useState<MapNode[]>([]);
   const [loading, setLoading] = useState(true);
@@ -424,7 +422,6 @@ export default function Home() {
             </button>
           ))}
         </div>
-        <MapControls onReset={resetCamera} />
       </div>
 
       <header className="absolute left-3 top-3 z-20 md:left-5 md:top-5">
